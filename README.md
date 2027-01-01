@@ -1,6 +1,6 @@
 # Meal planner
 
-A small server that plans the week's dinners. It picks recipes from a private GitHub repository, emails the plan, lets you swap a dish from the email, and puts the ingredients into a [Rohlík](https://www.rohlik.cz) shopping cart. It also runs as an MCP server, so you can talk to it from Claude.
+A small server that plans the meals of a week. You choose how many meals you want, from which categories and on which days. It picks recipes from your own GitHub repository, emails the plan, lets you swap a dish from the email, and puts the ingredients into a [Rohlík](https://www.rohlik.cz) shopping cart. It also runs as an MCP server, so you can talk to it from Claude.
 
 The emails and web pages are in Czech. This is a personal project, shared as it is and without support. It is not affiliated with Rohlík.
 
@@ -23,7 +23,7 @@ Create a GitHub repository, private if you like, with a `main` branch and this l
 
 ```text
 recepty/
-  hlavni-jidla/      main dishes, the only ones that are planned
+  hlavni-jidla/      main dishes
   polevky/           soups
   snidane-a-svaciny/ breakfasts and snacks
   salaty/            salads
@@ -33,7 +33,7 @@ recepty/
 
 Each recipe is one Markdown file. Copy the header from [docs/recipe-template.md](docs/recipe-template.md), or start from the samples in [test/fixtures/recepty](test/fixtures/recepty). To check your files, run `npm run mp -- lint --path <folder>`.
 
-Start with about ten main dishes with different meats and sauces, most of them marked `stav: overeno`. Recipes marked `novinka` are planned only for the weekend, and the dishes of one week never share the same meat or sauce. With a very small collection dishes repeat sooner than after the usual 14 days, or the plan cannot be made at all.
+Start with about ten main dishes with different meats and sauces, most of them marked `stav: overeno`. Recipes marked `novinka` are planned only on the days you allow, by default on the weekend. The dishes of one week have different meats and sauces as long as there are enough recipes. With a small collection dishes repeat sooner than after the usual 14 days. Main dishes need the protein, sauce, time and shopping list in their header. The other categories need only what the template marks as required.
 
 ### 2. Access to GitHub
 
@@ -75,6 +75,35 @@ The daily cron in `vercel.json` is only a backup.
 2. Tell Claude who should get the email, for example "Send the weekly plan to you@example.com". The list is empty at first and no plan can be sent without it.
 3. Ask Claude to connect Rohlík and follow the link. After you sign in, the browser shows a page on `localhost` that does not load. That is expected. Copy its whole address and paste it to Claude. The sign-in has to be repeated about every 30 days.
 4. Ask for a preview of the plan. It sends nothing.
+
+## Choose what is planned
+
+At first the app plans one main dish on Thursday and one on Saturday and sends the email on Tuesday at 18:00. Change it by telling Claude what you want. Claude proposes the days and saves the change after you agree.
+
+For example:
+
+- "Plan five main dishes and two soups a week."
+- "On Saturday plan a soup, a main dish and a salad."
+- "Send the plan on Sunday at 17:00 for the next week."
+- "New recipes only on Friday and Saturday."
+- "On weekdays nothing longer than 30 minutes."
+- "Also allow vegetarian dishes."
+- "Remember for planning that one of us does not like mushrooms."
+- "How is the plan set up now?"
+
+| Setting | At first | What you can choose |
+|---|---|---|
+| Meals | one main dish on Thursday and Saturday | up to 4 a day and 28 a week, from main dishes, soups, breakfasts and snacks, salads and drinks |
+| Email | Tuesday 18:00 | any day and time. When the day is not before the first meal of the week, the email plans the next week |
+| Repeating a dish | after 14 days at the earliest | 0 to 60 days |
+| Proteins in main dishes | meat and fish | any, including vegetarian |
+| New recipes | sometimes, on the weekend | never, sometimes or often, on any days |
+| Weekday dishes | up to 45 minutes when there is a choice | another limit or none |
+| Note for the AI | empty | a sentence about your household. It is used only when `GEMINI_API_KEY` is set |
+
+When a category has fewer recipes than you plan for a week, Claude warns you and dishes repeat within the week. A category without recipes cannot be planned. Drinks have no shopping list, so they have no cart button.
+
+Without Claude you can change the same settings from the command line, for example `npm run mp -- schedule set --meals "mon polevka+hlavni-jidlo, thu hlavni-jidlo"`. Run `npm run mp -- schedule set --help` for all options.
 
 ## Adding recipes
 

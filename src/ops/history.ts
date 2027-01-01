@@ -12,6 +12,8 @@ export async function getHistory(deps: Deps, { weeks }: { weeks: number }): Prom
     items: p.items.map((i) => ({
       day: i.day,
       date: i.date,
+      category: i.category,
+      slot: i.slot,
       recipeSlug: i.recipeSlug,
       recipeTitle: i.recipeTitle,
       replaced: i.replacedBy !== null,

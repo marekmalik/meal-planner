@@ -4,8 +4,11 @@ export interface EmailDay {
   day: Day;
   dayLabel: string;
   dateLabel: string;
+  /** Category shown next to the date; absent or null for a main dish that is the only meal of its day. */
+  mealLabel?: string | null;
   recipe: Recipe;
   recipeUrl: string;
+  /** '' when the recipe has no shopping list: no cart button. */
   cartUrl: string;
   rerollUrl: string;
   changed: boolean;
@@ -14,9 +17,12 @@ export interface EmailDay {
 export interface WeeklyEmailInput {
   weekLabel: string;
   days: EmailDay[];
+  /** '' when no recipe has a shopping list. */
   cartAllUrl: string;
   novinkyToConfirm: { title: string; recipeUrl: string }[];
   isUpdate: boolean;
+  /** Date the buttons expire, e.g. "10. ledna"; set when the email goes out the week before. */
+  expiresLabel?: string;
 }
 
 export function escapeHtml(s: string): string {
@@ -54,9 +60,27 @@ function button(href: string, label: string, style: { bg: string; color: string;
   );
 }
 
+function dateLine(d: EmailDay): string {
+  return `${d.dateLabel}${d.mealLabel ? ` · ${d.mealLabel}` : ''}${d.changed ? ' · vyměněno' : ''}`;
+}
+
+function showIngredients(d: EmailDay): boolean {
+  return d.recipe.ingredients.length > 0 || !d.mealLabel;
+}
+
+function cartAllLabel(input: WeeklyEmailInput): string {
+  const both = input.days.length === 2 && input.days.every((d) => d.cartUrl !== '');
+  return `${both ? 'Obojí' : 'Vše'} do košíku Rohlík`;
+}
+
+function footer(input: WeeklyEmailInput): string {
+  const until = input.expiresLabel ? `neděle ${input.expiresLabel}` : 'neděle';
+  return `Tlačítka platí do ${until}. Chcete něco změnit? Napište Claudovi.`;
+}
+
 function renderDayHtml(d: EmailDay): string {
   const r = d.recipe;
-  const eyebrow = `${d.dayLabel} · ${d.dateLabel}${d.changed ? ' · vyměněno' : ''}`;
+  const eyebrow = `${d.dayLabel} · ${dateLine(d)}`;
   const isNovinka = r.stav === 'novinka';
   const badge = isNovinka
     ? { bg: '#fff4d6', color: '#8a5a00', text: '✨ Novinka' }
@@ -71,23 +95,27 @@ function renderDayHtml(d: EmailDay): string {
   if (meta.length > 0) {
     html += `<p style="margin:0 0 12px;font-size:14px;color:#555555;">${escapeHtml(meta.join(' · '))}</p>`;
   }
-  html += `<h3 style="margin:16px 0 6px;font-size:16px;">Ingredience</h3>`;
-  html += `<ul style="margin:0 0 12px;padding-left:20px;font-size:14px;line-height:1.6;color:#333333;">`;
-  for (const ing of r.ingredients) html += `<li>${escapeHtml(ing)}</li>`;
-  html += `</ul>`;
+  if (showIngredients(d)) {
+    html += `<h3 style="margin:16px 0 6px;font-size:16px;">Ingredience</h3>`;
+    html += `<ul style="margin:0 0 12px;padding-left:20px;font-size:14px;line-height:1.6;color:#333333;">`;
+    for (const ing of r.ingredients) html += `<li>${escapeHtml(ing)}</li>`;
+    html += `</ul>`;
+  }
   if (pantry.length > 0) {
     html += `<p style="margin:0 0 12px;font-size:13px;color:#888888;">Ze spíže (do košíku se nepřidává): ${escapeHtml(pantry.join(', '))}</p>`;
   }
   html += `<p style="margin:12px 0 0;">`;
-  html += button(d.cartUrl, '🛒 Do košíku Rohlík', { bg: '#16a34a', color: '#ffffff' });
+  if (d.cartUrl !== '') html += button(d.cartUrl, '🛒 Do košíku Rohlík', { bg: '#16a34a', color: '#ffffff' });
   html += button(d.rerollUrl, '🔄 Jiný recept', { bg: '#ffffff', color: '#1a1a1a', border: '#e0e0e0' });
   html += `</p>`;
   return html;
 }
 
 function renderSubject(input: WeeklyEmailInput): string {
+  const prefix = input.isUpdate ? 'Změna – ' : '';
+  if (input.days.length > 3) return `${prefix}Jídelníček: ${input.weekLabel} (${input.days.length} ${input.days.length === 4 ? 'jídla' : 'jídel'})`;
   const items = input.days.map((d) => `${shortDay(d.dayLabel)} ${d.recipe.title}`).join(' · ');
-  return `${input.isUpdate ? 'Změna – ' : ''}Jídelníček: ${items}`;
+  return `${prefix}Jídelníček: ${items}`;
 }
 
 function renderHtml(input: WeeklyEmailInput): string {
@@ -97,7 +125,9 @@ function renderHtml(input: WeeklyEmailInput): string {
   if (input.isUpdate) {
     card += `<p style="margin:0 0 16px;background:#fff4d6;color:#8a5a00;border-radius:8px;padding:10px 14px;font-size:14px;">Jedno jídlo bylo vyměněno. Ostatní zůstává.</p>`;
   }
-  card += `<p style="margin:0 0 24px;">${button(input.cartAllUrl, '🛒 Obojí do košíku Rohlík', { bg: '#1a1a1a', color: '#ffffff' })}</p>`;
+  if (input.cartAllUrl !== '') {
+    card += `<p style="margin:0 0 24px;">${button(input.cartAllUrl, `🛒 ${cartAllLabel(input)}`, { bg: '#1a1a1a', color: '#ffffff' })}</p>`;
+  }
 
   input.days.forEach((d, i) => {
     card += renderDayHtml(d);
@@ -116,7 +146,7 @@ function renderHtml(input: WeeklyEmailInput): string {
     card += `</ul></div>`;
   }
 
-  card += `<p style="margin:28px 0 0;font-size:12px;color:#999999;">Tlačítka platí do neděle. Chcete něco změnit? Napište Claudovi.</p>`;
+  card += `<p style="margin:28px 0 0;font-size:12px;color:#999999;">${escapeHtml(footer(input))}</p>`;
 
   return (
     `<!doctype html>` +
@@ -135,22 +165,24 @@ function renderText(input: WeeklyEmailInput): string {
   const lines: string[] = [];
   lines.push(`Jídelníček na týden: ${input.weekLabel}`);
   if (input.isUpdate) lines.push('Jedno jídlo bylo vyměněno. Ostatní zůstává.');
-  lines.push('');
-  lines.push(`Obojí do košíku Rohlík: ${input.cartAllUrl}`);
+  if (input.cartAllUrl !== '') {
+    lines.push('');
+    lines.push(`${cartAllLabel(input)}: ${input.cartAllUrl}`);
+  }
   for (const d of input.days) {
     const r = d.recipe;
     lines.push('');
-    lines.push(`${d.dayLabel.toUpperCase()} · ${d.dateLabel}${d.changed ? ' · vyměněno' : ''}`);
+    lines.push(`${d.dayLabel.toUpperCase()} · ${dateLine(d)}`);
     lines.push(r.title);
     lines.push(r.stav === 'novinka' ? '✨ Novinka' : '✓ Ověřeno');
     const meta = metaParts(r);
     if (meta.length > 0) lines.push(meta.join(' · '));
     lines.push(`Recept: ${d.recipeUrl}`);
-    lines.push('Ingredience:');
+    if (showIngredients(d)) lines.push('Ingredience:');
     for (const ing of r.ingredients) lines.push(`- ${ing}`);
     const pantry = pantryItems(r);
     if (pantry.length > 0) lines.push(`Ze spíže (do košíku se nepřidává): ${pantry.join(', ')}`);
-    lines.push(`Do košíku: ${d.cartUrl}`);
+    if (d.cartUrl !== '') lines.push(`Do košíku: ${d.cartUrl}`);
     lines.push(`Jiný recept: ${d.rerollUrl}`);
   }
   if (input.novinkyToConfirm.length > 0) {
@@ -159,7 +191,7 @@ function renderText(input: WeeklyEmailInput): string {
     for (const n of input.novinkyToConfirm) lines.push(`- ${n.title}: ${n.recipeUrl}`);
   }
   lines.push('');
-  lines.push('Tlačítka platí do neděle. Chcete něco změnit? Napište Claudovi.');
+  lines.push(footer(input));
   return lines.join('\n') + '\n';
 }
 

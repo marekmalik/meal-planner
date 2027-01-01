@@ -25,6 +25,10 @@ const view = {
   sendHour: 19,
   sendMinute: 0,
   cookDays: ['thu', 'sat'],
+  meals: null,
+  novinkyDays: ['sat', 'sun'],
+  weekdayMaxMinutes: 45,
+  householdNote: '',
   cooldownDays: 21,
   recipients: ['a@example.com'],
   pausedUntil: null,
@@ -105,6 +109,38 @@ describe('schedule set', () => {
   it('requires at least one option', async () => {
     await expect(run('schedule', 'set')).rejects.toThrow(/At least one/);
   });
+
+  it('parses --meals, --novinky-days, --weekday-max none and an empty --note', async () => {
+    vi.mocked(ops.setSchedule).mockResolvedValue({ ...view, shortages: [{ category: 'polevka', meals: 2, recipes: 1 }] } as never);
+    await run(
+      'schedule', 'set',
+      '--meals', 'po polevka+hlavni-jidlo, čt hlavni-jidlo',
+      '--novinky-days', 'pá, so',
+      '--weekday-max', 'none',
+      '--note', '',
+    );
+    expect(vi.mocked(ops.setSchedule).mock.calls[0]![1].patch).toEqual({
+      meals: [
+        { day: 'mon', category: 'polevka' },
+        { day: 'mon', category: 'hlavni-jidlo' },
+        { day: 'thu', category: 'hlavni-jidlo' },
+      ],
+      novinkyDays: ['fri', 'sat'],
+      weekdayMaxMinutes: null,
+      householdNote: '',
+    });
+    expect(logs).toEqual([view.summary, 'warning: 1 usable polevka recipes for 2 meals a week']);
+  });
+
+  it('rejects a malformed --meals entry and an unknown category', async () => {
+    await expect(run('schedule', 'set', '--meals', 'po')).rejects.toThrow(
+      'Invalid --meals entry "po" (expected "<day> <category>[+<category>]")',
+    );
+    await expect(run('schedule', 'set', '--meals', 'po pizza')).rejects.toThrow(
+      'Unknown category "pizza" (one of hlavni-jidlo, polevka, snidane-a-svacina, salat, napoj)',
+    );
+    expect(ops.setSchedule).not.toHaveBeenCalled();
+  });
 });
 
 describe('schedule show/pause/resume', () => {
@@ -113,6 +149,15 @@ describe('schedule show/pause/resume', () => {
     await run('schedule', 'show');
     expect(logs).toContain(`summary: ${view.summary}`);
     expect(logs).toContain('cookDays: thu, sat');
+  });
+
+  it('shows the meals, new recipe days, weekday limit and note', async () => {
+    vi.mocked(ops.getSchedule).mockResolvedValue({ ...view, weekdayMaxMinutes: null } as never);
+    await run('schedule', 'show');
+    expect(logs).toContain('meals: thu hlavni-jidlo, sat hlavni-jidlo');
+    expect(logs).toContain('novinkyDays: sat, sun');
+    expect(logs).toContain('weekdayMaxMinutes: -');
+    expect(logs).toContain('householdNote: -');
   });
 
   it('pauses for n weeks', async () => {
@@ -171,6 +216,27 @@ describe('plan', () => {
     ]);
   });
 
+  it('prints a soup without protein, sauce and time', async () => {
+    vi.mocked(ops.previewPlan).mockResolvedValue([
+      {
+        weekStart: '2026-10-26',
+        items: [
+          {
+            day: 'sat',
+            date: '2026-10-31',
+            category: 'polevka',
+            slot: 1,
+            recipe: { title: 'Vývar', bilkovina: null, omacka: null, casMin: null, stav: 'overeno' },
+          },
+        ],
+        relaxed: [],
+        log: [],
+      },
+    ] as never);
+    await run('plan');
+    expect(logs).toEqual(['Week 2026-10-26', '  sat polevka 2026-10-31  Vývar  (overeno)']);
+  });
+
   it('rejects more than 12 weeks', async () => {
     await expect(run('plan', '--weeks', '13')).rejects.toThrow('--weeks must be an integer between 1 and 12');
   });
@@ -183,8 +249,8 @@ describe('history', () => {
         weekStart: '2026-10-19',
         status: 'sent',
         items: [
-          { day: 'thu', date: '2026-10-22', recipeSlug: 'a', recipeTitle: 'Staré', replaced: true },
-          { day: 'thu', date: '2026-10-22', recipeSlug: 'b', recipeTitle: 'Nové', replaced: false },
+          { day: 'thu', date: '2026-10-22', category: 'hlavni-jidlo', slot: 1, recipeSlug: 'a', recipeTitle: 'Staré', replaced: true },
+          { day: 'thu', date: '2026-10-22', category: 'hlavni-jidlo', slot: 1, recipeSlug: 'b', recipeTitle: 'Nové', replaced: false },
         ],
       },
     ]);

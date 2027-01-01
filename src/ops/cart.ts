@@ -1,10 +1,10 @@
-import { weekStartOf } from '../core/week.js';
 import { buildCart, candidatesFor, mergeItems, rulesSuggestion, searchQueries, summarize } from '../rohlik/matching.js';
-import type {
-  ActionTarget, CartLine, CartResult, NakupItem, Plan, RohlikCart, RohlikClient, RohlikProduct,
+import {
+  DEFAULT_CATEGORY,
+  type ActionTarget, type CartLine, type CartResult, type NakupItem, type Plan, type RohlikCart, type RohlikClient, type RohlikProduct,
 } from '../types.js';
 import { audited } from './audit.js';
-import { currentItems, recipesBySlug, todayPrague, type CookedItem } from './common.js';
+import { activeWeek, currentItems, itemsForTarget, recipesBySlug } from './common.js';
 import {
   OpError, type Actor, type AddProductsItem, type AddProductsResult, type CartCandidateItem, type CartCandidatesArgs, type CartCandidatesView, type Deps, type ShoppingLine,
 } from './types.js';
@@ -19,31 +19,31 @@ export async function planEntries(
   plan: Plan,
   target: ActionTarget,
 ): Promise<{ item: NakupItem; recipeSlug: string }[]> {
-  const current = currentItems(plan);
-  let items: CookedItem[];
-  if (target === 'all') {
-    items = current;
-  } else {
-    const item = current.find((i) => i.day === target);
-    if (!item) throw new OpError('invalid', `${target} is not a cooking day in this plan`);
-    items = [item];
-  }
+  const items = itemsForTarget(currentItems(plan), target);
+  if (items.length === 0 && target !== 'all') throw new OpError('invalid', `${target} is not a cooking day in this plan`);
 
   const bySlug = await recipesBySlug(deps);
   const entries: { item: NakupItem; recipeSlug: string }[] = [];
+  let skipped = 0;
   for (const it of items) {
     const recipe = bySlug.get(it.recipeSlug);
     if (!recipe) throw new OpError('not_found', `Recipe ${it.recipeSlug} not found`);
     if (recipe.nakup.length === 0) {
+      // Only main dishes have to carry a shopping list.
+      if (items.length > 1 && recipe.typ !== DEFAULT_CATEGORY) {
+        skipped++;
+        continue;
+      }
       throw new OpError('invalid', `Recipe ${recipe.slug} has no nakup list (run mp enrich)`);
     }
     for (const n of recipe.nakup) entries.push({ item: n, recipeSlug: recipe.slug });
   }
+  if (skipped > 0 && skipped === items.length) throw new OpError('invalid', 'None of these recipes has a nakup list');
   return entries;
 }
 
-export async function sentPlan(deps: Deps, weekStart?: string): Promise<Plan> {
-  const ws = weekStart ?? weekStartOf(todayPrague(deps));
+export async function sentPlan(deps: Deps, weekStart?: string, target?: ActionTarget): Promise<Plan> {
+  const ws = weekStart ?? (await activeWeek(deps, target));
   const plan = await deps.repo.getPlanByWeek(ws);
   if (!plan || plan.status !== 'sent') throw new OpError('no_plan', `No sent plan for week ${ws}`);
   return plan;
@@ -51,7 +51,7 @@ export async function sentPlan(deps: Deps, weekStart?: string): Promise<Plan> {
 
 /** Pantry staples (`spiz`) of the target's recipes, deduplicated by query, in recipe order. */
 export async function pantryItems(deps: Deps, { target, weekStart }: { target: ActionTarget; weekStart?: string }): Promise<string[]> {
-  const entries = await planEntries(deps, await sentPlan(deps, weekStart), target);
+  const entries = await planEntries(deps, await sentPlan(deps, weekStart, target), target);
   const seen = new Set<string>();
   const out: string[] = [];
   for (const e of entries) {
@@ -68,7 +68,7 @@ export async function addToCart(
   { target, weekStart, actor }: { target: ActionTarget; weekStart?: string; actor: Actor },
 ): Promise<CartResult> {
   return audited(deps, actor, 'add_to_cart', { target, weekStart }, async () => {
-    const entries = await planEntries(deps, await sentPlan(deps, weekStart), target);
+    const entries = await planEntries(deps, await sentPlan(deps, weekStart, target), target);
     const lines = await fillCart(deps, entries);
     return { lines, ...summarize(lines) };
   });
@@ -80,7 +80,7 @@ export async function addPantryItem(
   { target, weekStart, dotaz, actor }: { target: ActionTarget; weekStart?: string; dotaz: string; actor: Actor },
 ): Promise<CartLine> {
   return audited(deps, actor, 'add_pantry_item', { target, weekStart, dotaz }, async () => {
-    const entries = await planEntries(deps, await sentPlan(deps, weekStart), target);
+    const entries = await planEntries(deps, await sentPlan(deps, weekStart, target), target);
     const wanted = dotaz.toLowerCase();
     const entry = entries.find((e) => e.item.spiz && e.item.dotaz.toLowerCase() === wanted);
     if (!entry) throw new OpError('not_found', `No pantry item "${dotaz}" in this plan`);
@@ -182,7 +182,7 @@ export async function cartCandidates(deps: Deps, args: CartCandidatesArgs): Prom
   if (sources !== 1) throw new OpError('invalid', 'Pass exactly one of target, recipes or items');
 
   if (target !== undefined) {
-    const plan = await sentPlan(deps, weekStart);
+    const plan = await sentPlan(deps, weekStart, target);
     const entries = await planEntries(deps, plan, target);
     const view = await candidatesForEntries(deps, entries, includePantry);
     return { source: 'plan', weekStart: plan.weekStart, target, ...view };

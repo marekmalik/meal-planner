@@ -20,6 +20,8 @@ function cookedLastWeek(env: FakeEnv, slug: string): void {
         planId: 'prev',
         day: 'sat',
         date: '2026-10-31',
+        category: 'hlavni-jidlo',
+        slot: 1,
         recipeSlug: slug,
         recipeTitle: slug,
         bilkovina: 'lusteniny',

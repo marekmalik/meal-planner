@@ -5,6 +5,14 @@ export type Day = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 export const DAYS: readonly Day[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 export const WEEKEND: readonly Day[] = ['sat', 'sun'];
 
+/**
+ * One meal of a week: the day alone for the first meal of the day, `sat-2` for the second and so on.
+ * In an action target the day alone means every meal of that day.
+ */
+export type SlotKey = Day | `${Day}-${number}`;
+export const MAX_MEALS_PER_DAY = 4;
+export const MAX_MEALS_PER_WEEK = DAYS.length * MAX_MEALS_PER_DAY;
+
 /** Recipe category. Defined by the folder a recipe lives in, never by frontmatter. */
 export const RECIPE_TYP = ['hlavni-jidlo', 'polevka', 'snidane-a-svacina', 'salat', 'napoj'] as const;
 export const RECIPE_STAV = ['overeno', 'novinka', 'archiv'] as const;
@@ -24,6 +32,23 @@ export const NOVINKY_MODES = ['none', 'sometimes', 'often'] as const;
 export type NovinkyMode = (typeof NOVINKY_MODES)[number];
 export type Omacka = (typeof OMACKA)[number];
 export type Priprava = (typeof PRIPRAVA)[number];
+
+export const CATEGORY_CS: Record<RecipeTyp, string> = {
+  'hlavni-jidlo': 'hlavní jídlo',
+  polevka: 'polévka',
+  'snidane-a-svacina': 'snídaně a svačina',
+  salat: 'salát',
+  napoj: 'nápoj',
+};
+
+export const DEFAULT_CATEGORY: RecipeTyp = 'hlavni-jidlo';
+export const DEFAULT_WEEKDAY_MAX_MINUTES = 45;
+
+/** One wanted meal; repeat the entry for more meals of the same category on a day. */
+export interface PlannedMeal {
+  day: Day;
+  category: RecipeTyp;
+}
 
 /** Folder under the recipes dir for each category, e.g. `recepty/hlavni-jidla/<slug>.md`. */
 export const CATEGORY_DIR: Record<RecipeTyp, string> = {
@@ -101,8 +126,10 @@ export interface Settings {
   sendHour: number;
   /** Send minute 0–59. */
   sendMinute: number;
-  /** Cooking days, sorted by DAYS. Default ['thu','sat']. */
+  /** Days with at least one meal, sorted by DAYS. Default ['thu','sat']. */
   cookDays: Day[];
+  /** Every meal of the week, sorted by day; null = one main dish on each of cookDays. Read it through mealSlots(). */
+  meals: PlannedMeal[] | null;
   cooldownDays: number;
   recipients: string[];
   /** Nothing is sent up to and including this date (YYYY-MM-DD); null = running. */
@@ -111,6 +138,12 @@ export interface Settings {
   /** Proteins the rotation may plan. */
   allowedBilkovina: Bilkovina[];
   novinky: NovinkyMode;
+  /** Days on which a novinka may be planned. */
+  novinkyDays: Day[];
+  /** Longer dishes are avoided from Monday to Friday; null = no limit. */
+  weekdayMaxMinutes: number | null;
+  /** Free text for the AI meal chooser; '' = none. */
+  householdNote: string;
   /** Recipe slugs the user asked for, used in order for the next planned cooking days. */
   nextMeals: string[];
 }
@@ -123,6 +156,10 @@ export interface PlanItem {
   day: Day;
   /** Cooking date YYYY-MM-DD. */
   date: string;
+  /** Category the slot was planned for; a requested recipe may come from another one. */
+  category: RecipeTyp;
+  /** Order of the meal within its day, from 1. */
+  slot: number;
   /** null = nothing was cooked that day (the slot was cleared). */
   recipeSlug: string | null;
   recipeTitle: string | null;
@@ -150,6 +187,8 @@ export interface Plan {
 export interface HistoryEntry {
   date: string;
   day: Day;
+  /** Category of the slot; absent = main dish. */
+  category?: RecipeTyp;
   recipeSlug: string;
   bilkovina: Bilkovina | null;
   omacka: Omacka | null;
@@ -157,7 +196,7 @@ export interface HistoryEntry {
 }
 
 export type ActionKind = 'cart' | 'reroll';
-export type ActionTarget = Day | 'all';
+export type ActionTarget = SlotKey | 'all';
 
 export interface ActionRow {
   nonce: string;
@@ -172,6 +211,10 @@ export interface ActionRow {
 export interface NewPlanItem {
   day: Day;
   date: string;
+  /** Absent = main dish. */
+  category?: RecipeTyp;
+  /** Absent = 1. */
+  slot?: number;
   /** null = nothing was cooked that day. */
   recipeSlug: string | null;
   recipeTitle: string | null;
@@ -285,6 +328,12 @@ export interface MealDish {
 
 export interface MealChoiceRequest {
   weekStart: string;
+  /** Category all the options belong to; absent = main dish. */
+  category?: RecipeTyp;
+  /** What the household wants the chooser to know; absent or '' = nothing. */
+  householdNote?: string;
+  /** Longest preparation wanted from Monday to Friday; absent or null = no limit. */
+  weekdayMaxMinutes?: number | null;
   /** Options in rules order (index 0 = best rules score). Every option satisfies the hard rules. */
   options: { index: number; dishes: MealDish[] }[];
   /** Days of this week that stay as they are (reroll); empty for a new week. */

@@ -1,8 +1,10 @@
-import { addDays, DAY_CS, formatDateCs, linkExpiry } from '../core/week.js';
+import { addDays, DAY_CS, dateOfDay, formatDateCs, linkExpiry, sendsWeekAhead } from '../core/week.js';
 import { renderWeeklyEmail, type EmailDay } from '../email/template.js';
 import { newNonce, signToken } from '../links/token.js';
-import type { ActionKind, ActionTarget, Day, Plan } from '../types.js';
-import { capitalize, currentItems, recipesBySlug, recipeUrl, recipientsFor, todayPrague } from './common.js';
+import type { ActionKind, ActionTarget, Plan, SlotKey } from '../types.js';
+import {
+  capitalize, currentItems, currentSlots, itemKey, mealLabel, recipesBySlug, recipeUrl, recipientsFor, targetOf, todayPrague,
+} from './common.js';
 import type { Deps } from './types.js';
 
 export async function createActionLink(deps: Deps, plan: Plan, kind: ActionKind, target: ActionTarget): Promise<string> {
@@ -18,26 +20,30 @@ export async function createActionLink(deps: Deps, plan: Plan, kind: ActionKind,
 export async function sendPlanEmail(
   deps: Deps,
   plan: Plan,
-  opts: { isUpdate: boolean; changedDay?: Day },
+  opts: { isUpdate: boolean; changedKey?: SlotKey },
 ): Promise<string> {
   const bySlug = await recipesBySlug(deps);
   const items = currentItems(plan);
+  // Cleared meals count too, so a link keeps meaning one meal when the cleared one is filled again.
+  const slots = currentSlots(plan);
   const days: EmailDay[] = [];
   for (const item of items) {
     const recipe = bySlug.get(item.recipeSlug);
     if (!recipe) throw new Error(`Recipe ${item.recipeSlug} not found`);
+    const target = targetOf(item, slots);
     days.push({
       day: item.day,
       dayLabel: capitalize(DAY_CS[item.day]),
       dateLabel: formatDateCs(item.date),
+      mealLabel: mealLabel(item, slots),
       recipe,
       recipeUrl: recipeUrl(deps, recipe),
-      cartUrl: await createActionLink(deps, plan, 'cart', item.day),
-      rerollUrl: await createActionLink(deps, plan, 'reroll', item.day),
-      changed: item.day === opts.changedDay,
+      cartUrl: recipe.nakup.length > 0 ? await createActionLink(deps, plan, 'cart', target) : '',
+      rerollUrl: await createActionLink(deps, plan, 'reroll', target),
+      changed: itemKey(item) === opts.changedKey,
     });
   }
-  const cartAllUrl = await createActionLink(deps, plan, 'cart', 'all');
+  const cartAllUrl = days.some((d) => d.recipe.nakup.length > 0) ? await createActionLink(deps, plan, 'cart', 'all') : '';
 
   const first = items[0];
   const last = items[items.length - 1];
@@ -61,8 +67,15 @@ export async function sendPlanEmail(
     novinkyToConfirm.push({ title: r.title, recipeUrl: recipeUrl(deps, r) });
   }
 
-  const rendered = renderWeeklyEmail({ weekLabel, days, cartAllUrl, novinkyToConfirm, isUpdate: opts.isUpdate });
   const settings = await deps.repo.getSettings();
+  const rendered = renderWeeklyEmail({
+    weekLabel,
+    days,
+    cartAllUrl,
+    novinkyToConfirm,
+    isUpdate: opts.isUpdate,
+    ...(sendsWeekAhead(settings) ? { expiresLabel: formatDateCs(dateOfDay(plan.weekStart, 'sun')) } : {}),
+  });
   const { messageId } = await deps.mailer.send({
     to: recipientsFor(deps, settings),
     subject: rendered.subject,

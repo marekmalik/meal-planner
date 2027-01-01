@@ -1,9 +1,14 @@
 import type { RotationResult } from '../core/rotation.js';
-import { addDays, dateOfDay, sortDays, weekStartOf } from '../core/week.js';
-import type { Day, HistoryEntry, NewPlanItem, Recipe } from '../types.js';
+import { addDays, dateOfDay, joinCs } from '../core/week.js';
+import {
+  CATEGORY_CS, DEFAULT_CATEGORY, RECIPE_TYP,
+  type HistoryEntry, type NewPlanItem, type Recipe, type RecipeTyp, type Settings, type SlotKey,
+} from '../types.js';
 import { alert } from './alerts.js';
-import { chooseWeek } from './choose.js';
-import { currentItems, currentSlots, plannable, recipesBySlug, targetWeekStart, todayPrague } from './common.js';
+import { categoryInput, chooseWeek } from './choose.js';
+import {
+  activeWeek, currentItems, currentSlots, mealSlots, nextTargetWeek, recipesBySlug, takeMeal, usable, type MealSlot,
+} from './common.js';
 import { sendPlanEmail } from './email.js';
 import type { Deps, DraftItem, PlanPreview, TickOutcome, WeekPlanView } from './types.js';
 
@@ -13,10 +18,12 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export function newPlanItem(day: NewPlanItem['day'], date: string, r: Recipe): NewPlanItem {
+export function newPlanItem(meal: Pick<MealSlot, 'day' | 'slot' | 'category'>, date: string, r: Recipe): NewPlanItem {
   return {
-    day,
+    day: meal.day,
     date,
+    category: meal.category,
+    slot: meal.slot,
     recipeSlug: r.slug,
     recipeTitle: r.title,
     bilkovina: r.bilkovina,
@@ -25,27 +32,94 @@ export function newPlanItem(day: NewPlanItem['day'], date: string, r: Recipe): N
   };
 }
 
-/** Fills the cook days in order from the head of the queued requests; unknown slugs are dropped. */
+/** Gives the queued requests to the meals of a week in order; unknown slugs are dropped. */
 export function applyQueue(
   queue: string[],
-  days: Day[],
+  slots: MealSlot[],
   bySlug: Map<string, Recipe>,
-): { keep: Partial<Record<Day, Recipe>>; rest: string[]; log: string[] } {
-  const rest = [...queue];
-  const keep: Partial<Record<Day, Recipe>> = {};
+): { keep: Partial<Record<SlotKey, Recipe>>; rest: string[]; log: string[] } {
+  const free = [...slots];
+  const planned = new Set(slots.map((s) => s.category));
+  const keep: Partial<Record<SlotKey, Recipe>> = {};
+  const rest: string[] = [];
   const log: string[] = [];
-  for (const day of sortDays(days)) {
-    while (rest.length > 0) {
-      const slug = rest.shift()!;
-      const recipe = bySlug.get(slug);
-      if (recipe) {
-        keep[day] = recipe;
-        break;
-      }
-      log.push(`queued recipe ${slug} not found, skipped`);
+  for (const slug of queue) {
+    if (free.length === 0) {
+      rest.push(slug);
+      continue;
     }
+    const recipe = bySlug.get(slug);
+    if (!recipe) {
+      log.push(`queued recipe ${slug} not found, skipped`);
+      continue;
+    }
+    const meal = takeMeal(recipe, free, planned);
+    if (meal) keep[meal.key] = recipe;
+    else rest.push(slug);
   }
   return { keep, rest, log };
+}
+
+interface WeekDraft {
+  items: DraftItem[];
+  relaxed: RotationResult['relaxed'];
+  log: string[];
+  /** Requests left for later weeks. */
+  rest: string[];
+  /** Categories left out because they have no usable recipe. */
+  skipped: RecipeTyp[];
+}
+
+/** Fills every meal of a week: requests first, then each category by its own rules. */
+async function planWeek(
+  deps: Deps,
+  { settings, candidates, history, weekStart, queue, seed }: {
+    settings: Settings;
+    candidates: Recipe[];
+    history: HistoryEntry[];
+    weekStart: string;
+    queue: string[];
+    seed: number;
+  },
+): Promise<WeekDraft> {
+  const bySlug = new Map(candidates.map((r) => [r.slug, r]));
+  const slots = mealSlots(settings);
+  const queued = applyQueue(queue, slots, bySlug);
+  const categories = RECIPE_TYP.filter((c) => slots.some((s) => s.category === c));
+  const skipped: RecipeTyp[] = [];
+
+  const results = await Promise.all(
+    categories.map(async (category): Promise<RotationResult> => {
+      const own = slots.filter((s) => s.category === category);
+      const open = own.filter((s) => !queued.keep[s.key]).map((s) => s.key);
+      if (open.length === 0) return { picks: {}, relaxed: [], log: [] };
+      const keep: Partial<Record<SlotKey, Recipe>> = {};
+      for (const { key } of own) {
+        const recipe = queued.keep[key];
+        if (recipe) keep[key] = recipe;
+      }
+      const input = categoryInput(settings, category, bySlug, { history, weekStart, days: open, keep, seed, allowRepeats: true });
+      if (categories.length > 1 && !input.candidates.some((r) => usable(r, settings, category))) {
+        skipped.push(category);
+        return { picks: {}, relaxed: [], log: [`no usable recipe for ${category}, its meals are left out`] };
+      }
+      return chooseWeek(deps, input, bySlug, settings.householdNote);
+    }),
+  );
+
+  const picks: Partial<Record<SlotKey, Recipe>> = Object.assign({}, queued.keep, ...results.map((r) => r.picks));
+  const items = slots.flatMap(({ key, day, slot, category }): DraftItem[] => {
+    const recipe = picks[key];
+    return recipe ? [{ day, date: dateOfDay(weekStart, day), category, slot, recipe }] : [];
+  });
+  if (items.length === 0) throw new Error('No recipe satisfies the rules for this week');
+  return {
+    items,
+    relaxed: results.flatMap((r) => r.relaxed),
+    log: [...queued.log, ...results.flatMap((r) => r.log)],
+    rest: queued.rest,
+    skipped,
+  };
 }
 
 export async function previewPlan(
@@ -53,61 +127,38 @@ export async function previewPlan(
   { weekStart, weeks = 1 }: { weekStart?: string; weeks?: number },
 ): Promise<PlanPreview[]> {
   const settings = await deps.repo.getSettings();
-  const start =
-    weekStart ?? targetWeekStart(deps, settings, await deps.repo.getPlanByWeek(weekStartOf(todayPrague(deps))));
+  const start = weekStart ?? (await nextTargetWeek(deps, settings));
   const candidates = await deps.recipes.list();
-  const bySlug = new Map(candidates.map((r) => [r.slug, r]));
   const history: HistoryEntry[] = [...(await deps.repo.history(addDays(start, -120)))];
   const out: PlanPreview[] = [];
   const count = Math.min(weeks, MAX_PREVIEW_WEEKS);
   const baseSeed = deps.seed();
-  const allowed = candidates.filter((r) => plannable(r, settings));
   let queue = [...settings.nextMeals];
   for (let i = 0; i < count; i++) {
     const wk = addDays(start, 7 * i);
-    const queued = applyQueue(queue, settings.cookDays, bySlug);
-    queue = queued.rest;
-    const open = settings.cookDays.filter((d) => !queued.keep[d]);
     // Later weeks are a forecast anyway; asking the AI only for the first keeps the free daily quota.
-    const res: RotationResult =
-      open.length === 0
-        ? { picks: {}, relaxed: [], log: [] }
-        : await chooseWeek(
-            i === 0 ? deps : { ...deps, mealChooser: undefined },
-            {
-              candidates: allowed,
-              history,
-              weekStart: wk,
-              days: open,
-              keep: queued.keep,
-              cooldownDays: settings.cooldownDays,
-              novinky: settings.novinky,
-              seed: baseSeed + i,
-            },
-            bySlug,
-          );
-    const items: DraftItem[] = [];
-    for (const day of settings.cookDays) {
-      const recipe = queued.keep[day] ?? res.picks[day];
-      if (!recipe) continue;
-      const date = dateOfDay(wk, day);
-      items.push({ day, date, recipe });
+    const { items, relaxed, log, rest } = await planWeek(i === 0 ? deps : { ...deps, mealChooser: undefined }, {
+      settings, candidates, history, weekStart: wk, queue, seed: baseSeed + i,
+    });
+    queue = rest;
+    for (const { day, date, category, recipe } of items) {
       history.push({
         date,
         day,
+        category,
         recipeSlug: recipe.slug,
         bilkovina: recipe.bilkovina,
         omacka: recipe.omacka,
         stav: recipe.stav,
       });
     }
-    out.push({ weekStart: wk, items, relaxed: res.relaxed, log: [...queued.log, ...res.log] });
+    out.push({ weekStart: wk, items, relaxed, log });
   }
   return out;
 }
 
 export async function getWeekPlan(deps: Deps, { weekStart }: { weekStart?: string }): Promise<WeekPlanView> {
-  const ws = weekStart ?? weekStartOf(todayPrague(deps));
+  const ws = weekStart ?? (await activeWeek(deps));
   const plan = await deps.repo.getPlanByWeek(ws);
   if (!plan) return { weekStart: ws, plan: null, current: [], empty: [] };
   const bySlug = await recipesBySlug(deps);
@@ -117,7 +168,11 @@ export async function getWeekPlan(deps: Deps, { weekStart }: { weekStart?: strin
     current: currentItems(plan).map((item) => ({ item, recipe: bySlug.get(item.recipeSlug) ?? null })),
     empty: currentSlots(plan)
       .filter((i) => i.recipeSlug === null)
-      .map((i) => ({ day: i.day, date: i.date })),
+      .map((i) => ({
+        day: i.day,
+        date: i.date,
+        ...(i.category === DEFAULT_CATEGORY && i.slot === 1 ? {} : { category: i.category, slot: i.slot }),
+      })),
   };
 }
 
@@ -137,39 +192,23 @@ export async function sendWeek(deps: Deps, weekStart: string, opts: { force: boo
     const candidates = await deps.recipes.list();
     const settings = await deps.repo.getSettings();
     const history = await deps.repo.history(addDays(weekStart, -120));
-    const bySlug = new Map(candidates.map((r) => [r.slug, r]));
-    const queued = applyQueue(settings.nextMeals, settings.cookDays, bySlug);
-    for (const line of queued.log) console.warn(line);
-    const open = settings.cookDays.filter((d) => !queued.keep[d]);
-    const res: RotationResult =
-      open.length === 0
-        ? { picks: {}, relaxed: [], log: [] }
-        : await chooseWeek(
-            deps,
-            {
-              candidates: candidates.filter((r) => plannable(r, settings)),
-              history,
-              weekStart,
-              days: open,
-              keep: queued.keep,
-              cooldownDays: settings.cooldownDays,
-              novinky: settings.novinky,
-              seed: deps.seed(),
-            },
-            bySlug,
-          );
-    const items: NewPlanItem[] = [];
-    for (const day of sortDays(settings.cookDays)) {
-      const r = queued.keep[day] ?? res.picks[day];
-      if (r) items.push(newPlanItem(day, dateOfDay(weekStart, day), r));
-    }
-    await deps.repo.addPlanItems(plan.id, items);
-    const rest = queued.rest;
+    const { items, log, rest, skipped } = await planWeek(deps, {
+      settings, candidates, history, weekStart, queue: settings.nextMeals, seed: deps.seed(),
+    });
+    for (const line of log.filter((l) => l.startsWith('queued recipe '))) console.warn(line);
+    await deps.repo.addPlanItems(plan.id, items.map((i) => newPlanItem(i, i.date, i.recipe)));
     if (rest.length !== settings.nextMeals.length) await deps.repo.updateSettings({ nextMeals: rest });
     const reloaded = await deps.repo.getPlan(plan.id);
     if (!reloaded) throw new Error(`Plan ${plan.id} disappeared`);
     const messageId = await sendPlanEmail(deps, reloaded, { isUpdate: false });
     await deps.repo.setPlanStatus(plan.id, 'sent', messageId);
+    if (skipped.length > 0) {
+      await alert(
+        deps,
+        'jídelníček bez některých jídel',
+        `V receptech není nic použitelného pro: ${joinCs(skipped.map((c) => CATEGORY_CS[c]))}. E-mail odešel bez těchto jídel.`,
+      );
+    }
     return { kind: 'sent', weekStart, planId: plan.id };
   } catch (err) {
     const message = errorMessage(err);
