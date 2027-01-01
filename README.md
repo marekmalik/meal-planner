@@ -28,6 +28,9 @@ recepty/
   snidane-a-svaciny/ breakfasts and snacks
   salaty/            salads
   napoje/            drinks
+  pomazanky/         spreads
+  dezerty/           desserts and sweet baking
+  prilohy-a-pecivo/  side dishes and breads
   _img/              pictures
 ```
 
@@ -93,7 +96,7 @@ For example:
 
 | Setting | At first | What you can choose |
 |---|---|---|
-| Meals | one main dish on Thursday and Saturday | up to 4 a day and 28 a week, from main dishes, soups, breakfasts and snacks, salads and drinks |
+| Meals | one main dish on Thursday and Saturday | up to 4 a day and 28 a week, from main dishes, soups, breakfasts and snacks, salads, drinks, spreads, desserts, and side dishes and breads |
 | Email | Tuesday 18:00 | any day and time. When the day is not before the first meal of the week, the email plans the next week |
 | Repeating a dish | after 14 days at the earliest | 0 to 60 days |
 | Proteins in main dishes | meat and fish | any, including vegetarian |

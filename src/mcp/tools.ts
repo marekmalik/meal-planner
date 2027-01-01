@@ -211,7 +211,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
     {
       title: 'List recipes',
       description:
-        'Browse the whole household recipe collection, every category (main dishes, soups, breakfasts and snacks, salads, drinks, basics), not only dishes in the meal plan. Optional filters: category (folder), status, main protein, sauce type, maximum total time, and free text matched against title and ingredients.',
+        'Browse the whole household recipe collection, every category (main dishes, soups, breakfasts and snacks, salads, drinks, spreads, desserts, side dishes and breads), not only dishes in the meal plan. Optional filters: category (folder), status, main protein, sauce type, maximum total time, and free text matched against title and ingredients.',
       inputSchema: z.object({
         typ: z.enum(RECIPE_TYP).optional().describe(`Category, defined by the recipe's folder: ${CATEGORY_HELP}.`),
         stav: z.enum(RECIPE_STAV).optional().describe('Status: overeno (proven), novinka (new), archiv (archived).'),
@@ -774,7 +774,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
         markdown: z.string().min(1).describe('The complete recipe file (frontmatter + body).'),
         category: z
           .enum(RECIPE_TYP)
-          .describe(`Recipe category; decide it yourself from what the dish is (a soup is polevka, pancakes are snidane-a-svacina, a smoothie is napoj, a stock is polevka), do not ask unless it is genuinely ambiguous: ${CATEGORY_HELP}.`),
+          .describe(`Recipe category; decide it yourself from what the dish is (a soup is polevka, pancakes are snidane-a-svacina, a smoothie is napoj, a stock is polevka, a hummus is pomazanka, a cake or muffins are dezert, a flatbread or fries are priloha-a-pecivo), do not ask unless it is genuinely ambiguous: ${CATEGORY_HELP}.`),
         stav: z
           .enum(['novinka', 'overeno'])
           .describe('Ask the user before calling: have they already cooked this dish and like it (overeno), or is it new to try (novinka)? Never assume.'),

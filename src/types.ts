@@ -14,7 +14,7 @@ export const MAX_MEALS_PER_DAY = 4;
 export const MAX_MEALS_PER_WEEK = DAYS.length * MAX_MEALS_PER_DAY;
 
 /** Recipe category. Defined by the folder a recipe lives in, never by frontmatter. */
-export const RECIPE_TYP = ['hlavni-jidlo', 'polevka', 'snidane-a-svacina', 'salat', 'napoj'] as const;
+export const RECIPE_TYP = ['hlavni-jidlo', 'polevka', 'snidane-a-svacina', 'salat', 'napoj', 'pomazanka', 'dezert', 'priloha-a-pecivo'] as const;
 export const RECIPE_STAV = ['overeno', 'novinka', 'archiv'] as const;
 export const BILKOVINA = ['kure', 'hovezi', 'veprove', 'ryba', 'morske-plody', 'kruta', 'kachna', 'husa', 'kralik', 'lusteniny', 'vejce', 'tofu', 'bez-masa'] as const;
 export const OMACKA = ['smetanova', 'rajcatova', 'kokosova', 'vyvarova', 'asijska', 'olejova', 'bez-omacky', 'jina'] as const;
@@ -39,6 +39,9 @@ export const CATEGORY_CS: Record<RecipeTyp, string> = {
   'snidane-a-svacina': 'snídaně a svačina',
   salat: 'salát',
   napoj: 'nápoj',
+  pomazanka: 'pomazánka',
+  dezert: 'dezert',
+  'priloha-a-pecivo': 'příloha a pečivo',
 };
 
 export const DEFAULT_CATEGORY: RecipeTyp = 'hlavni-jidlo';
@@ -57,6 +60,9 @@ export const CATEGORY_DIR: Record<RecipeTyp, string> = {
   'snidane-a-svacina': 'snidane-a-svaciny',
   salat: 'salaty',
   napoj: 'napoje',
+  pomazanka: 'pomazanky',
+  dezert: 'dezerty',
+  'priloha-a-pecivo': 'prilohy-a-pecivo',
 };
 
 /** Shared image folder under the recipes dir; recipes link images as `../_img/<file>`. */
@@ -72,6 +78,9 @@ export const CATEGORY_FIELDS: Record<RecipeTyp, { required: readonly string[]; o
   'snidane-a-svacina': { required: ['stav', 'porce'], optional: ['cas_min', 'zdroj', 'stitky', 'nakup', 'nakup_hash'] },
   salat: { required: ['stav', 'porce'], optional: ['cas_min', 'bilkovina', 'kuchyne', 'zdroj', 'stitky', 'nakup', 'nakup_hash'] },
   napoj: { required: ['stav', 'porce'], optional: ['zdroj', 'stitky'] },
+  pomazanka: { required: ['stav', 'porce'], optional: ['cas_min', 'zdroj', 'stitky', 'nakup', 'nakup_hash'] },
+  dezert: { required: ['stav', 'porce'], optional: ['cas_min', 'zdroj', 'stitky', 'nakup', 'nakup_hash'] },
+  'priloha-a-pecivo': { required: ['stav', 'porce'], optional: ['cas_min', 'zdroj', 'stitky', 'nakup', 'nakup_hash'] },
 };
 
 /** One shopping item, parsed from the string "query | amount | flags". */

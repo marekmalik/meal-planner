@@ -15,7 +15,9 @@ const NEXT_SEND_WEEKS = 10;
 const NOVINKY_CS: Record<NovinkyMode, string> = { none: 'žádné', sometimes: 'občas', often: 'častěji' };
 
 /** Order of the categories within a day. */
-const DAY_ORDER: readonly RecipeTyp[] = ['snidane-a-svacina', 'polevka', 'hlavni-jidlo', 'salat', 'napoj'];
+const DAY_ORDER: readonly RecipeTyp[] = [
+  'snidane-a-svacina', 'pomazanka', 'polevka', 'hlavni-jidlo', 'priloha-a-pecivo', 'salat', 'dezert', 'napoj',
+];
 const MAX_NOTE_LENGTH = 500;
 
 export function formatTime(hour: number, minute: number): string {

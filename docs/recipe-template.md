@@ -13,6 +13,9 @@ Each recipe lives in the folder of its category: `recepty/<folder>/<slug>.md`. T
 | `snidane-a-svacina` | `recepty/snidane-a-svaciny/` |
 | `salat` | `recepty/salaty/` |
 | `napoj` | `recepty/napoje/` |
+| `pomazanka` | `recepty/pomazanky/` |
+| `dezert` | `recepty/dezerty/` |
+| `priloha-a-pecivo` | `recepty/prilohy-a-pecivo/` |
 
 Images go in `recepty/_img/` and are linked from the end of the body as `![](../_img/<slug>.png)`.
 
@@ -102,6 +105,55 @@ zdroj:                 # optional; source URL
 stitky: []             # optional; e.g. [rychle, pro-hosty]
 ---
 ```
+
+### `pomazanka` (`recepty/pomazanky/`)
+
+```yaml
+---
+stav: novinka          # required; overeno | novinka | archiv
+porce: 4               # required; positive integer
+cas_min: 30            # optional; total time in minutes
+zdroj:                 # optional; source URL
+stitky: []             # optional; e.g. [rychle, pro-hosty]
+nakup:                 # optional; "query | amount | flags"; amount in g, kg, ml, l or ks; flags: spiz (pantry, never added to the cart), nebio (do not prefer BIO)
+  - "kuřecí prsa | 500 g"
+  - "sůl jemná | spiz"
+nakup_hash:            # optional; written by mp enrich
+---
+```
+
+### `dezert` (`recepty/dezerty/`)
+
+```yaml
+---
+stav: novinka          # required; overeno | novinka | archiv
+porce: 4               # required; positive integer
+cas_min: 30            # optional; total time in minutes
+zdroj:                 # optional; source URL
+stitky: []             # optional; e.g. [rychle, pro-hosty]
+nakup:                 # optional; "query | amount | flags"; amount in g, kg, ml, l or ks; flags: spiz (pantry, never added to the cart), nebio (do not prefer BIO)
+  - "kuřecí prsa | 500 g"
+  - "sůl jemná | spiz"
+nakup_hash:            # optional; written by mp enrich
+---
+```
+
+### `priloha-a-pecivo` (`recepty/prilohy-a-pecivo/`)
+
+```yaml
+---
+stav: novinka          # required; overeno | novinka | archiv
+porce: 4               # required; positive integer
+cas_min: 30            # optional; total time in minutes
+zdroj:                 # optional; source URL
+stitky: []             # optional; e.g. [rychle, pro-hosty]
+nakup:                 # optional; "query | amount | flags"; amount in g, kg, ml, l or ks; flags: spiz (pantry, never added to the cart), nebio (do not prefer BIO)
+  - "kuřecí prsa | 500 g"
+  - "sůl jemná | spiz"
+nakup_hash:            # optional; written by mp enrich
+---
+```
+
 ## Body
 
 ```markdown
