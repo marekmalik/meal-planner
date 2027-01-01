@@ -1,0 +1,13 @@
+node_modules/
+.env*
+!.env.example
+.preview/
+.vercel/
+*.workflow.json
+*-tokens.json
+.DS_Store
+.specstory/
+supabase/.temp/
+supabase/.branches/
+.vercel
+.claude/settings.local.json

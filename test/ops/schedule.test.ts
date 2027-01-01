@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { getSchedule, pause, resume, setSchedule } from '../../src/ops/schedule.js';
+import { makeDeps } from '../helpers/fakes.js';
+
+const actor = { kind: 'mcp' as const, id: 'marek' };
+const PREFS = ', povoleno: kure, hovezi, veprove, ryba, morske-plody, kruta, kachna, husa, kralik, novinky: občas';
+
+describe('schedule', () => {
+  it('renders the Czech summary and the next send time', async () => {
+    const env = makeDeps({ now: '2026-11-03T10:00:00Z' });
+    const s = await getSchedule(env.deps);
+    expect(s.summary).toBe(`úterý 18:00, vaří se čtvrtek a sobota${PREFS}`);
+    expect(s.nextSendAt).toBe('2026-11-03T17:00:00.000Z');
+  });
+
+  it('rejects a send day after the first cooking day', async () => {
+    const env = makeDeps();
+    await expect(setSchedule(env.deps, { patch: { sendDay: 'fri' }, actor })).rejects.toMatchObject({
+      code: 'invalid',
+      message: 'Send day must come before the first cooking day',
+    });
+  });
+
+  it('rejects a bad hour', async () => {
+    const env = makeDeps();
+    await expect(setSchedule(env.deps, { patch: { sendHour: 24 }, actor })).rejects.toMatchObject({ code: 'invalid' });
+    await expect(setSchedule(env.deps, { patch: { sendHour: 7.5 }, actor })).rejects.toMatchObject({ code: 'invalid' });
+    await expect(setSchedule(env.deps, { patch: { sendMinute: 60 }, actor })).rejects.toMatchObject({ code: 'invalid' });
+  });
+
+  it('applies a valid patch', async () => {
+    const env = makeDeps();
+    const s = await setSchedule(env.deps, { patch: { sendDay: 'mon', sendHour: 9, cookDays: ['sat', 'wed', 'fri'] }, actor });
+    expect(s.cookDays).toEqual(['wed', 'fri', 'sat']);
+    expect(s.summary).toBe(`pondělí 09:00, vaří se středa, pátek a sobota${PREFS}`);
+  });
+
+  it('pause(1) pauses through the Sunday of the target week', async () => {
+    const env = makeDeps({ now: '2026-11-03T10:00:00Z' });
+    const s = await pause(env.deps, { weeks: 1, actor });
+    expect(s.pausedUntil).toBe('2026-11-08');
+    expect(s.summary).toBe(`úterý 18:00, vaří se čtvrtek a sobota, pozastaveno do 8. listopadu${PREFS}`);
+    expect(s.nextSendAt).toBe('2026-11-10T17:00:00.000Z');
+    const r = await resume(env.deps, { actor });
+    expect(r.pausedUntil).toBeNull();
+  });
+
+  it('pause targets next week after the first cooking day', async () => {
+    const env = makeDeps({ now: '2026-11-05T10:00:00Z' });
+    const s = await pause(env.deps, { weeks: 2, actor });
+    expect(s.pausedUntil).toBe('2026-11-22');
+  });
+
+  it('saves allowed proteins in BILKOVINA order and the novinky mode', async () => {
+    const env = makeDeps({ now: '2026-11-03T10:00:00Z' });
+    env.repo.settings.nextMeals = ['chana-masala', 'creamy-garlic-chicken'];
+    const s = await setSchedule(env.deps, { patch: { allowedBilkovina: ['bez-masa', 'kure', 'lusteniny'], novinky: 'often' }, actor });
+    expect(s.allowedBilkovina).toEqual(['kure', 'lusteniny', 'bez-masa']);
+    expect(s.novinky).toBe('often');
+    expect(s.summary).toBe(
+      'úterý 18:00, vaří se čtvrtek a sobota, povoleno: kure, lusteniny, bez-masa, novinky: častěji, na přání: chana-masala, creamy-garlic-chicken',
+    );
+  });
+
+  it('rejects an empty, duplicate or unknown protein list and an unknown mode', async () => {
+    const env = makeDeps();
+    await expect(setSchedule(env.deps, { patch: { allowedBilkovina: [] }, actor })).rejects.toMatchObject({ code: 'invalid' });
+    await expect(setSchedule(env.deps, { patch: { allowedBilkovina: ['kure', 'kure'] }, actor })).rejects.toMatchObject({
+      code: 'invalid',
+    });
+    await expect(
+      setSchedule(env.deps, { patch: { allowedBilkovina: ['kure', 'jednorozec' as never] }, actor }),
+    ).rejects.toMatchObject({ code: 'invalid' });
+    await expect(setSchedule(env.deps, { patch: { novinky: 'always' as never }, actor })).rejects.toMatchObject({ code: 'invalid' });
+    expect(env.repo.settings.allowedBilkovina).toHaveLength(9);
+  });
+});

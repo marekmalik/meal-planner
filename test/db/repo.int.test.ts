@@ -1,0 +1,140 @@
+import { randomBytes } from 'node:crypto';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createRepo } from '../../src/db/repo.js';
+import type { NewPlanItem, Repo } from '../../src/types.js';
+
+const url = process.env.SUPABASE_TEST_URL;
+const secretKey = process.env.SUPABASE_TEST_SECRET_KEY;
+const suite = url && secretKey ? describe : describe.skip;
+
+const NIL_UUID = '00000000-0000-0000-0000-000000000000';
+
+function item(day: NewPlanItem['day'], date: string, slug: string): NewPlanItem {
+  return { day, date, recipeSlug: slug, recipeTitle: slug, bilkovina: 'kure', omacka: 'smetanova', stav: 'overeno' };
+}
+
+suite('Supabase repo (integration)', () => {
+  // Created in beforeAll: describe.skip still runs this callback, where the env values are missing.
+  let repo: Repo;
+  let admin: SupabaseClient;
+
+  beforeAll(() => {
+    repo = createRepo({ url: url!, secretKey: secretKey!, encKey: randomBytes(32).toString('base64') });
+    admin = createClient(url!, secretKey!, { auth: { persistSession: false, autoRefreshToken: false } });
+  });
+
+  beforeEach(async () => {
+    const deletes: [string, string, string][] = [
+      ['actions', 'nonce', ''],
+      ['plan_items', 'id', NIL_UUID],
+      ['plans', 'id', NIL_UUID],
+      ['product_prefs', 'query', ''],
+      ['heartbeat', 'source', ''],
+      ['secrets_kv', 'name', ''],
+      ['audit_log', 'id', '0'],
+    ];
+    // plan_items reference each other via replaced_by, so clear that link first.
+    const unlink = await admin.from('plan_items').update({ replaced_by: null }).neq('id', NIL_UUID);
+    if (unlink.error) throw new Error(unlink.error.message);
+    for (const [table, column, sentinel] of deletes) {
+      const { error } = await admin.from(table).delete().neq(column, sentinel);
+      if (error) throw new Error(`${table}: ${error.message}`);
+    }
+  });
+
+  it('getSettings returns the defaults', async () => {
+    const s = await repo.getSettings();
+    expect(s).toEqual({
+      sendDay: 'tue',
+      sendHour: 18,
+      sendMinute: 0,
+      cookDays: ['thu', 'sat'],
+      cooldownDays: 14,
+      recipients: [],
+      pausedUntil: null,
+      lastAlertAt: null,
+      allowedBilkovina: ['kure', 'hovezi', 'veprove', 'ryba', 'morske-plody', 'kruta', 'kachna', 'husa', 'kralik'],
+      novinky: 'sometimes',
+      nextMeals: [],
+    });
+  });
+
+  it('claimPlan claims once and reclaims a failed plan', async () => {
+    const first = await repo.claimPlan('2026-11-02');
+    expect(first.claimed).toBe(true);
+    expect(first.plan.weekStart).toBe('2026-11-02');
+    expect(first.plan.status).toBe('sending');
+    expect(first.plan.items).toEqual([]);
+
+    const second = await repo.claimPlan('2026-11-02');
+    expect(second.claimed).toBe(false);
+    expect(second.plan.id).toBe(first.plan.id);
+
+    await repo.addPlanItems(first.plan.id, [item('thu', '2026-11-05', 'a')]);
+    await repo.setPlanStatus(first.plan.id, 'failed', 'msg-1');
+    const third = await repo.claimPlan('2026-11-02');
+    expect(third.claimed).toBe(true);
+    expect(third.plan.status).toBe('sending');
+    expect(third.plan.emailMessageId).toBeNull();
+    expect(third.plan.items).toEqual([]);
+  });
+
+  it('replacePlanItem fails the second time with already_replaced', async () => {
+    const { plan } = await repo.claimPlan('2026-11-09');
+    const [old] = await repo.addPlanItems(plan.id, [item('thu', '2026-11-12', 'a')]);
+    const replacement = await repo.replacePlanItem(old!.id, item('thu', '2026-11-12', 'b'));
+    expect(replacement.recipeSlug).toBe('b');
+    expect(replacement.planId).toBe(plan.id);
+    await expect(repo.replacePlanItem(old!.id, item('thu', '2026-11-12', 'c'))).rejects.toThrow(
+      /^already_replaced$/,
+    );
+
+    const reloaded = await repo.getPlan(plan.id);
+    expect(reloaded!.items.map((i) => i.recipeSlug)).toEqual(['a', 'b']);
+    expect(reloaded!.items[0]!.replacedBy).toBe(replacement.id);
+  });
+
+  it('history returns only current items of sent plans', async () => {
+    const sent = (await repo.claimPlan('2026-11-16')).plan;
+    const [old] = await repo.addPlanItems(sent.id, [
+      item('thu', '2026-11-19', 'old'),
+      item('sat', '2026-11-21', 'kept'),
+    ]);
+    await repo.replacePlanItem(old!.id, item('thu', '2026-11-19', 'new'));
+    await repo.setPlanStatus(sent.id, 'sent', 'msg-2');
+
+    const failed = (await repo.claimPlan('2026-11-23')).plan;
+    await repo.addPlanItems(failed.id, [item('thu', '2026-11-26', 'failed-one')]);
+    await repo.setPlanStatus(failed.id, 'failed');
+
+    const h = await repo.history('2026-11-01');
+    expect(h.map((e) => e.recipeSlug)).toEqual(['new', 'kept']);
+    expect(h[0]).toEqual({
+      date: '2026-11-19',
+      day: 'thu',
+      recipeSlug: 'new',
+      bilkovina: 'kure',
+      omacka: 'smetanova',
+      stav: 'overeno',
+    });
+    expect(await repo.history('2026-11-20')).toHaveLength(1);
+  });
+
+  it('claimAction lets exactly one concurrent caller win', async () => {
+    const { plan } = await repo.claimPlan('2026-11-30');
+    await repo.createAction({ nonce: 'n1', kind: 'cart', planId: plan.id, target: 'all' });
+    const results = await Promise.all([repo.claimAction('n1'), repo.claimAction('n1')]);
+    expect(results.filter((r) => r !== null)).toHaveLength(1);
+    expect(await repo.claimAction('missing')).toBeNull();
+  });
+
+  it('putSecret is compare-and-swap', async () => {
+    expect(await repo.putSecret('rohlik', 'v1-value', null)).toBe(true);
+    expect(await repo.putSecret('rohlik', 'other', null)).toBe(false);
+    expect(await repo.putSecret('rohlik', 'v2-value', 1)).toBe(true);
+    expect(await repo.putSecret('rohlik', 'stale', 1)).toBe(false);
+    expect(await repo.getSecret('rohlik')).toEqual({ value: 'v2-value', version: 2 });
+    expect(await repo.getSecret('missing')).toBeNull();
+  });
+});

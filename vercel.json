@@ -1,0 +1,55 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/a/:token",
+      "destination": "/api/a?token=:token"
+    },
+    {
+      "source": "/rohlik/:op(connect|start)",
+      "destination": "/api/rohlik?op=:op"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "destination": "/api/oauth?op=as-metadata"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server/:path*",
+      "destination": "/api/oauth?op=as-metadata"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "/api/oauth?op=pr-metadata"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/:path*",
+      "destination": "/api/oauth?op=pr-metadata"
+    },
+    {
+      "source": "/oauth/register",
+      "destination": "/api/oauth?op=register"
+    },
+    {
+      "source": "/oauth/authorize",
+      "destination": "/api/oauth?op=authorize"
+    },
+    {
+      "source": "/oauth/github/callback",
+      "destination": "/api/oauth?op=github-callback"
+    },
+    {
+      "source": "/oauth/consent",
+      "destination": "/api/oauth?op=consent"
+    },
+    {
+      "source": "/oauth/token",
+      "destination": "/api/oauth?op=token"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/tick",
+      "schedule": "0 4 * * *"
+    }
+  ]
+}

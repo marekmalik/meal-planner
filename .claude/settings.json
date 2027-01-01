@@ -1,0 +1,22 @@
+{
+  "extraKnownMarketplaces": {
+    "ai-development": {
+      "source": {
+        "source": "github",
+        "repo": "marekmalik/ai-development"
+      },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "conductor@ai-development": true,
+    "agent-guardrails@ai-development": true,
+    "git-discipline@ai-development": true,
+    "comment-hygiene@ai-development": true,
+    "ci-budget@ai-development": true,
+    "dependency-maintenance@ai-development": true,
+    "documentation@ai-development": true,
+    "orchestration@ai-development": true,
+    "model-escalation@ai-development": true
+  }
+}
