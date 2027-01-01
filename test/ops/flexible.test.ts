@@ -130,6 +130,44 @@ describe('planning any meals of a week', () => {
     expect(env.repo.settings).toEqual(before);
   });
 
+  it('does not skip the current week when a change moves the email to the week before', async () => {
+    const env = makeDeps({ now: '2026-11-03T10:00:00Z', recipes: mains(9) });
+    Object.assign(env.repo.settings, { sendDay: 'wed', cookDays: ['sat', 'sun'] });
+    const changed = await setSchedule(env.deps, { patch: { cookDays: ['mon', 'sat', 'sun'] }, actor });
+    expect(changed.thisWeekUnplanned).toBe(true);
+    expect((await runTick(env.deps, { source: 'pg_cron' })).kind).toBe('not_due');
+    expect(env.repo.plans.size).toBe(0);
+    expect(env.mailer.sent).toHaveLength(0);
+
+    const back = await setSchedule(env.deps, { patch: { cookDays: ['sat', 'sun'] }, actor });
+    expect(back.thisWeekUnplanned).toBeUndefined();
+    env.clock.now = new Date('2026-11-04T17:30:00Z');
+    expect(await runTick(env.deps, { source: 'pg_cron' })).toMatchObject({ kind: 'sent', weekStart: WEEK });
+  });
+
+  it('still reports a failed plan that was sent a week ahead and ran out of time', async () => {
+    const env = makeDeps({ now: '2027-01-03T17:30:00Z', recipes: mains(9) });
+    Object.assign(env.repo.settings, { sendDay: 'sun', cookDays: [...DAYS] });
+    const { plan: claimed } = await env.repo.claimPlan('2027-01-04');
+    await env.repo.setPlanStatus(claimed.id, 'failed');
+    env.clock.now = new Date('2027-01-04T08:00:00Z');
+    expect(await runTick(env.deps, { source: 'pg_cron' })).toMatchObject({ kind: 'skipped', weekStart: '2027-01-04' });
+    expect(env.mailer.sent).toHaveLength(1);
+  });
+
+  it('keeps links to one meal when the other meal of the day was cleared', async () => {
+    const env = makeDeps({ now: NOW, recipes: [...mains(5), ...others('polevka', 2)] });
+    plan(env, [soup('tue'), main('tue'), main('sat')]);
+    env.repo.settings.sendDay = 'mon';
+    env.clock.now = new Date('2026-11-02T17:30:00Z');
+    await send(env);
+    env.clock.now = new Date(NOW);
+    await recordCookedMeal(env.deps, { date: '2026-11-03', slug: null, category: 'polevka', actor });
+    env.repo.actions.clear();
+    await rerollDay(env.deps, { day: 'sat', actor });
+    expect([...env.repo.actions.values()].map((a) => `${a.kind} ${a.target}`)).toContain('reroll tue-2');
+  });
+
   it('leaves out a category that has only new recipes when new recipes are switched off', async () => {
     const env = makeDeps({ now: NOW, recipes: [...mains(5), ...others('polevka', 2, { stav: 'novinka' })] });
     plan(env, [soup('thu'), main('thu')]);

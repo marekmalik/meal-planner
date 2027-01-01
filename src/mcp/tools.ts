@@ -115,7 +115,7 @@ function summarizeSchedule(s: ScheduleView): string {
   const note = s.householdNote ? ` Household note: ${s.householdNote.replace(/\.$/, '')}.` : '';
   const warnings = (s.shortages ?? [])
     .map((x) => ` Warning: only ${x.recipes} usable ${x.category} recipes for ${x.meals} meals a week, so dishes repeat within a week.`)
-    .join('');
+    .join('') + (s.thisWeekUnplanned ? ' Warning: this week has no plan and will not get one; the next email plans the next week.' : '');
   return `Email ${s.sendDay} ${formatTime(s.sendHour, s.sendMinute)}${ahead}, ${meals}, cooldown ${s.cooldownDays} days, recipients ${s.recipients.join(', ') || 'none'}. Allowed proteins: ${s.allowedBilkovina.join(', ')}. New recipes: ${s.novinky}.${novinkyDays}${limit}${note}${queued}${paused}${next}${warnings}`;
 }
 

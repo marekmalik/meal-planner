@@ -1,5 +1,5 @@
 import {
-  addDays, DAY_CS, formatDateCs, joinCs, pragueToUtc, sendDateFor, sendsWeekAhead, sortDays, weekStartOf,
+  addDays, DAY_CS, dateOfDay, formatDateCs, joinCs, pragueToUtc, sendDateFor, sendsWeekAhead, sortDays, weekStartOf,
 } from '../core/week.js';
 import {
   BILKOVINA, CATEGORY_CS, DAYS, DEFAULT_CATEGORY, DEFAULT_WEEKDAY_MAX_MINUTES, MAX_MEALS_PER_DAY, MAX_MEALS_PER_WEEK,
@@ -100,6 +100,14 @@ async function findShortages(deps: Deps, next: Settings): Promise<NonNullable<Sc
   });
 }
 
+/** True when the first email sent a week ahead comes too late for the current week and no plan of it was sent. */
+async function leavesThisWeekOut(deps: Deps, s: Settings): Promise<boolean> {
+  const today = todayPrague(deps);
+  const week = weekStartOf(today);
+  if (!sendsWeekAhead(s) || today < dateOfDay(week, sortDays(s.cookDays)[0]!)) return false;
+  return (await deps.repo.getPlanByWeek(week))?.status !== 'sent';
+}
+
 export async function setSchedule(
   deps: Deps,
   { patch, actor }: { patch: SchedulePatch; actor: Actor },
@@ -191,7 +199,12 @@ export async function setSchedule(
 
     const shortages = wanted ? await findShortages(deps, { ...current, ...update }) : [];
     const saved = view(deps, await deps.repo.updateSettings(update));
-    return shortages.length > 0 ? { ...saved, shortages } : saved;
+    const unplanned = !sendsWeekAhead(current) && (await leavesThisWeekOut(deps, saved));
+    return {
+      ...saved,
+      ...(shortages.length > 0 ? { shortages } : {}),
+      ...(unplanned ? { thisWeekUnplanned: true as const } : {}),
+    };
   });
 }
 

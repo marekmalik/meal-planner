@@ -78,6 +78,8 @@ export interface ScheduleView extends Settings {
   nextSendAt: string | null;
   /** Categories with fewer usable recipes than meals a week, so dishes repeat within a week; set after a change of meals. */
   shortages?: { category: RecipeTyp; meals: number; recipes: number }[];
+  /** Set when a change moved the email to the week before and the current week is left without a plan. */
+  thisWeekUnplanned?: true;
 }
 
 export interface SchedulePatch {

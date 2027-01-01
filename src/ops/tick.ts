@@ -1,4 +1,4 @@
-import { isSendDue, weekStartOf, windowClosed } from '../core/week.js';
+import { isSendDue, sendsWeekAhead, weekStartOf, windowClosed } from '../core/week.js';
 import { connectUrl } from '../links/connectToken.js';
 import { RohlikReauthRequired, ensureFresh } from '../rohlik/auth.js';
 import { alert } from './alerts.js';
@@ -64,7 +64,8 @@ export async function runTick(
   const paused = settings.pausedUntil !== null && settings.pausedUntil >= today;
   if (windowClosed(now, settings) && !paused) {
     const existing = await deps.repo.getPlanByWeek(currentWeek);
-    if (existing === null || existing.status === 'failed') {
+    // Sent a week ahead, a week without a plan is one from before the change of settings, not a missed email.
+    if (existing?.status === 'failed' || (existing === null && !sendsWeekAhead(settings))) {
       const { plan, claimed } = await deps.repo.claimPlan(currentWeek);
       if (claimed) {
         await deps.repo.setPlanStatus(plan.id, 'skipped');

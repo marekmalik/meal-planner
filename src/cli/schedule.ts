@@ -117,6 +117,7 @@ export function registerSchedule(program: Command): void {
       }
       const view = await setSchedule(createDeps(), { patch, actor: cliActor() });
       console.log(view.summary);
+      if (view.thisWeekUnplanned) console.log('warning: this week has no plan and will not get one');
       for (const s of view.shortages ?? []) {
         console.log(`warning: ${s.recipes} usable ${s.category} recipes for ${s.meals} meals a week`);
       }

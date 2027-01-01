@@ -3,7 +3,7 @@ import { renderWeeklyEmail, type EmailDay } from '../email/template.js';
 import { newNonce, signToken } from '../links/token.js';
 import type { ActionKind, ActionTarget, Plan, SlotKey } from '../types.js';
 import {
-  capitalize, currentItems, itemKey, mealLabel, recipesBySlug, recipeUrl, recipientsFor, targetOf, todayPrague,
+  capitalize, currentItems, currentSlots, itemKey, mealLabel, recipesBySlug, recipeUrl, recipientsFor, targetOf, todayPrague,
 } from './common.js';
 import type { Deps } from './types.js';
 
@@ -24,16 +24,18 @@ export async function sendPlanEmail(
 ): Promise<string> {
   const bySlug = await recipesBySlug(deps);
   const items = currentItems(plan);
+  // Cleared meals count too, so a link keeps meaning one meal when the cleared one is filled again.
+  const slots = currentSlots(plan);
   const days: EmailDay[] = [];
   for (const item of items) {
     const recipe = bySlug.get(item.recipeSlug);
     if (!recipe) throw new Error(`Recipe ${item.recipeSlug} not found`);
-    const target = targetOf(item, items);
+    const target = targetOf(item, slots);
     days.push({
       day: item.day,
       dayLabel: capitalize(DAY_CS[item.day]),
       dateLabel: formatDateCs(item.date),
-      mealLabel: mealLabel(item, items),
+      mealLabel: mealLabel(item, slots),
       recipe,
       recipeUrl: recipeUrl(deps, recipe),
       cartUrl: recipe.nakup.length > 0 ? await createActionLink(deps, plan, 'cart', target) : '',
