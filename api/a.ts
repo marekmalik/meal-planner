@@ -1,12 +1,11 @@
-import { DAY_CS } from '../src/core/week.js';
 import { createDeps } from '../src/deps.js';
 import { verifyToken, type ActionTokenPayload } from '../src/links/token.js';
 import { alert } from '../src/ops/alerts.js';
 import { addPantryItem, addToCart, pantryItems } from '../src/ops/cart.js';
-import { currentItems, recipeUrl, type CookedItem } from '../src/ops/common.js';
+import { currentItems, itemKey, itemsForTarget, recipeUrl, targetLabelCs } from '../src/ops/common.js';
 import { rerollDay } from '../src/ops/reroll.js';
 import { OpError, type Actor, type Deps } from '../src/ops/types.js';
-import type { ActionRow, Day } from '../src/types.js';
+import type { ActionRow, SlotKey } from '../src/types.js';
 import {
   alreadyUsedPage,
   cartResultPage,
@@ -24,7 +23,7 @@ const GENERIC_ERROR = 'Něco se pokazilo. Zkuste to prosím za chvíli znovu.';
 const OP_ERROR_PAGES: Record<string, { status: number; message: string }> = {
   conflict: { status: 409, message: 'Tohle už někdo mezitím změnil.' },
   no_plan: { status: 409, message: 'Pro tento týden není odeslaný jídelníček.' },
-  invalid: { status: 409, message: 'Tuhle akci už nejde provést (den už proběhl nebo recept nemá nákupní seznam).' },
+  invalid: { status: 409, message: 'Tuhle akci už nejde provést (den už proběhl, recept nemá nákupní seznam, nebo už není z čeho vybírat).' },
   not_found: { status: 404, message: 'Recept z jídelníčku už v kuchařce není.' },
   upstream: { status: 502, message: 'Rohlík teď neodpovídá. Zkuste to prosím za chvíli znovu.' },
 };
@@ -60,10 +59,6 @@ async function safePantryItems(deps: Deps, target: ActionRow['target'], weekStar
     console.error('a: pantry list failed:', errorMessage(err));
     return [];
   }
-}
-
-function itemsFor(items: CookedItem[], target: ActionRow['target']): CookedItem[] {
-  return target === 'all' ? items : items.filter((i) => i.day === target);
 }
 
 async function handle(req: Request): Promise<Response> {
@@ -113,13 +108,11 @@ async function handle(req: Request): Promise<Response> {
       });
     }
     const plan = await deps.repo.getPlan(action.planId);
-    const items = plan ? itemsFor(currentItems(plan), action.target) : [];
-    const targetLabel =
-      action.target === 'all' ? items.map((i) => DAY_CS[i.day]).join(' a ') : DAY_CS[action.target];
+    const current = plan ? currentItems(plan) : [];
     return confirmPage({
       kind: action.kind,
-      targetLabel,
-      recipeTitles: items.map((i) => i.recipeTitle),
+      targetLabel: plan ? targetLabelCs(current, action.target) : '',
+      recipeTitles: itemsForTarget(current, action.target).map((i) => i.recipeTitle),
       actionPath,
     });
   }
@@ -151,14 +144,16 @@ async function handle(req: Request): Promise<Response> {
       return cartResultPage(result, { cartUrl: CART_URL, againPath, pantry: pantryButtons(actionPath, []) });
     }
 
-    const day = action.target as Day;
-    const oldTitle = itemsFor(currentItems(plan), day)[0]?.recipeTitle ?? '';
+    const day = action.target as SlotKey;
+    const current = currentItems(plan);
+    const old = itemsForTarget(current, day)[0];
+    const oldTitle = old?.recipeTitle ?? '';
     const view = await rerollDay(deps, { day, weekStart, actor });
-    const next = view.current.find((c) => c.item.day === day);
+    const next = old && view.current.find((c) => itemKey(c.item) === itemKey(old));
     const newTitle = next?.item.recipeTitle ?? '';
     await deps.repo.finishAction(nonce, { oldTitle, newTitle });
     return rerollResultPage({
-      dayLabel: DAY_CS[day],
+      dayLabel: targetLabelCs(current, day),
       oldTitle,
       newTitle,
       recipeUrl: next?.recipe ? recipeUrl(deps, next.recipe) : '',

@@ -42,6 +42,16 @@ describe('confirmPage', () => {
     expect(html).toContain('Přidat do košíku');
   });
 
+  it('joins three titles on the cart page', async () => {
+    const html = await confirmPage({
+      kind: 'cart',
+      targetLabel: 'sobota',
+      recipeTitles: ['A', 'B', 'C'],
+      actionPath: '/api/a/tok',
+    }).text();
+    expect(html).toContain('suroviny na sobota: A, B a C.');
+  });
+
   it('renders the reroll variant and escapes titles', async () => {
     const html = await confirmPage({
       kind: 'reroll',

@@ -1,3 +1,4 @@
+import { joinCs } from '../core/week.js';
 import { escapeHtml } from '../email/template.js';
 import type { ActionKind, CartLine, CartResult } from '../types.js';
 
@@ -64,7 +65,7 @@ export function confirmPage(opts: {
   actionPath: string;
 }): Response {
   if (opts.kind === 'cart') {
-    const text = `Přidám do košíku Rohlík suroviny na ${opts.targetLabel}: ${opts.recipeTitles.join(' a ')}.`;
+    const text = `Přidám do košíku Rohlík suroviny na ${opts.targetLabel}: ${joinCs(opts.recipeTitles)}.`;
     return page({
       title: 'Přidat suroviny do košíku?',
       bodyHtml: `<p>${escapeHtml(text)}</p>${postButton(opts.actionPath, 'Přidat do košíku')}`,
