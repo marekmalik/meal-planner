@@ -104,6 +104,7 @@ Claude can also change a recipe's status, or review all recipes and propose fixe
 
 - `npm run check` checks the types and runs the tests. The tests use no live accounts.
 - `npm run mp -- --help` lists the command line tools.
+- [CHANGELOG.md](CHANGELOG.md) says what changed in each version. A change that people notice comes with a short note in `.changes`, and a release collects the notes.
 - `npm run gen:docs` has to run after a change in `docs/`.
 - The database tests run only when a local Supabase is available. See `test/db`.
 

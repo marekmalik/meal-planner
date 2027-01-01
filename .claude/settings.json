@@ -17,6 +17,7 @@
     "dependency-maintenance@ai-development": true,
     "documentation@ai-development": true,
     "orchestration@ai-development": true,
-    "model-escalation@ai-development": true
+    "model-escalation@ai-development": true,
+    "release-workflow@ai-development": true
   }
 }
