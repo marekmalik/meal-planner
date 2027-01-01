@@ -11,3 +11,6 @@ supabase/.temp/
 supabase/.branches/
 .vercel
 .claude/settings.local.json
+
+# Scratch files of the release tooling
+.claude/ai-development/state/

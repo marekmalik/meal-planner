@@ -1,0 +1,56 @@
+{
+  "$comment": "Read by the release-workflow plugin. Paths only, relative to the project root. A changed path is routed in this order: any unit's fragments directory and then meta are meta (a fragment records a change, it is never itself a change that owes one), then the units in declaration order, then published, else the path is unclassified and blocks a release until routed. A version list with several locations must agree everywhere; the writer refuses to pick a side. Edit the unit name, paths and version locations to match this project.",
+  "trunk": "main",
+  "releaseBranches": [],
+  "units": {
+    "app": {
+      "label": "Meal planner",
+      "paths": [
+        "**"
+      ],
+      "tagPrefix": "v",
+      "changelog": "CHANGELOG.md",
+      "fragments": ".changes",
+      "publicSurface": "What a household set up keeps working: saved settings and past plans, links in emails already sent, the connection to Claude with its tool names, the recipe file format, and the variables of a self-hosted copy.",
+      "version": [
+        {
+          "file": "package.json",
+          "pointer": "/version"
+        },
+        {
+          "file": "package-lock.json",
+          "pointer": "/version"
+        },
+        {
+          "file": "package-lock.json",
+          "pointer": "/packages//version"
+        }
+      ],
+      "gates": [
+        "npm run check"
+      ],
+      "githubRelease": true
+    }
+  },
+  "published": [],
+  "meta": [
+    ".claude/**",
+    ".plans/**",
+    ".github/**",
+    "docs/**",
+    ".gitignore",
+    "**/*.test.*",
+    "**/.DS_Store",
+    "**/.gitkeep",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "README.md",
+    "LICENSE",
+    ".env.example",
+    "lefthook.yml",
+    "renovate.json",
+    "test/**",
+    "vitest.config.ts",
+    "tsconfig.json"
+  ]
+}
