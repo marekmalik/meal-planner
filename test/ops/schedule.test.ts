@@ -13,12 +13,11 @@ describe('schedule', () => {
     expect(s.nextSendAt).toBe('2026-11-03T17:00:00.000Z');
   });
 
-  it('rejects a send day after the first cooking day', async () => {
-    const env = makeDeps();
-    await expect(setSchedule(env.deps, { patch: { sendDay: 'fri' }, actor })).rejects.toMatchObject({
-      code: 'invalid',
-      message: 'Send day must come before the first cooking day',
-    });
+  it('plans the next week when the send day is not before the first meal', async () => {
+    const env = makeDeps({ now: '2026-11-03T10:00:00Z' });
+    const s = await setSchedule(env.deps, { patch: { sendDay: 'fri' }, actor });
+    expect(s.summary.startsWith('pátek 18:00 na další týden, vaří se čtvrtek a sobota')).toBe(true);
+    expect(s.nextSendAt).toBe('2026-11-06T17:00:00.000Z');
   });
 
   it('rejects a bad hour', async () => {

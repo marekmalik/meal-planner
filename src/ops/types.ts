@@ -60,8 +60,8 @@ export interface WeekPlanView {
   plan: Plan | null;
   /** Current (not replaced) items with the loaded recipe (null when the recipe left the repo). */
   current: { item: PlanItem; recipe: Recipe | null }[];
-  /** Current slots where nothing was cooked. */
-  empty: { day: Day; date: string; category: RecipeTyp; slot: number }[];
+  /** Current slots where nothing was cooked; category and slot are absent for a main dish that is first in its day. */
+  empty: { day: Day; date: string; category?: RecipeTyp; slot?: number }[];
 }
 
 export type TickOutcome =

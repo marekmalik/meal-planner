@@ -1,4 +1,6 @@
-import { addDays, DAY_CS, dateOfDay, dayOfKey, joinCs, pragueParts, slotKey, slotOfKey, sortDays, weekStartOf } from '../core/week.js';
+import {
+  addDays, DAY_CS, dateOfDay, dayOfKey, joinCs, pragueParts, sendsWeekAhead, slotKey, slotOfKey, sortDays, weekStartOf,
+} from '../core/week.js';
 import { rotationReady } from '../recipes/schema.js';
 import {
   CATEGORY_CS, DAYS, DEFAULT_CATEGORY,
@@ -31,6 +33,11 @@ export function plannable(r: Recipe, settings: Pick<Settings, 'allowedBilkovina'
   return rotationReady(r) && r.bilkovina !== null && settings.allowedBilkovina.includes(r.bilkovina);
 }
 
+/** Recipes the plan can really use: new ones count only while new recipes are planned at all. */
+export function usable(r: Recipe, settings: Pick<Settings, 'allowedBilkovina' | 'novinky'>, category: RecipeTyp): boolean {
+  return plannable(r, settings, category) && (settings.novinky !== 'none' || r.stav !== 'novinka');
+}
+
 export function todayPrague(deps: Deps): string {
   return pragueParts(deps.now()).date;
 }
@@ -44,6 +51,40 @@ export function targetWeekStart(deps: Deps, settings: Settings, plan?: Plan | nu
     return addDays(w, 7);
   }
   return w;
+}
+
+/** Week the next email will plan: as targetWeekStart, one week on when an email sent a week ahead is already out. */
+export async function nextTargetWeek(deps: Deps, settings: Settings): Promise<string> {
+  const current = weekStartOf(todayPrague(deps));
+  const target = targetWeekStart(deps, settings, await deps.repo.getPlanByWeek(current));
+  if (target === current || !sendsWeekAhead(settings)) return target;
+  const plan = await deps.repo.getPlanByWeek(target);
+  return plan?.status === 'sent' ? addDays(target, 7) : target;
+}
+
+/** Week a request without a week is about: this week, or the next one when its email is out and this week has no such meal left. */
+export async function activeWeek(deps: Deps, target?: ActionTarget): Promise<string> {
+  const today = todayPrague(deps);
+  const current = weekStartOf(today);
+  if (!sendsWeekAhead(await deps.repo.getSettings())) return current;
+  const next = addDays(current, 7);
+  if ((await deps.repo.getPlanByWeek(next))?.status !== 'sent') return current;
+  const plan = await deps.repo.getPlanByWeek(current);
+  const last = plan?.status === 'sent' ? itemsForTarget(currentSlots(plan), target ?? 'all').at(-1)?.date : undefined;
+  const over = last === undefined || (target === 'all' ? last <= today : last < today);
+  return over ? next : current;
+}
+
+/**
+ * Takes the meal a requested recipe goes to out of `free`: the first one of its own category. A category that is
+ * not planned at all falls back to the first main dish, then to any meal. Null = wait for a later week.
+ */
+export function takeMeal<T extends { category: RecipeTyp }>(recipe: Recipe, free: T[], planned: ReadonlySet<RecipeTyp>): T | null {
+  let i = free.findIndex((m) => m.category === recipe.typ);
+  if (i < 0 && !(recipe.typ !== null && planned.has(recipe.typ))) {
+    i = Math.max(0, free.findIndex((m) => m.category === DEFAULT_CATEGORY));
+  }
+  return i < 0 ? null : (free.splice(i, 1)[0] ?? null);
 }
 
 export async function recipesBySlug(deps: Deps): Promise<Map<string, Recipe>> {
