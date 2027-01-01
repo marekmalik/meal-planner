@@ -4,7 +4,8 @@ import { createDeps } from '../deps.js';
 import { getSchedule, pause, resume, setSchedule } from '../ops/index.js';
 import { parseDay } from '../core/week.js';
 import type { Actor, SchedulePatch, ScheduleView } from '../ops/types.js';
-import type { Day } from '../types.js';
+import { weekMeals } from '../ops/describe.js';
+import { RECIPE_TYP, type Day, type PlannedMeal, type RecipeTyp } from '../types.js';
 import { parseIntOption } from './plan.js';
 
 export function cliActor(): Actor {
@@ -29,21 +30,44 @@ export function parseSend(value: string): { sendDay: Day; sendHour: number; send
   return { sendDay, sendHour, sendMinute };
 }
 
+function category(s: string): RecipeTyp {
+  const typ = RECIPE_TYP.find((t) => t === s);
+  if (typ === undefined) throw new Error(`Unknown category "${s}" (one of ${RECIPE_TYP.join(', ')})`);
+  return typ;
+}
+
+function parseMeals(value: string): PlannedMeal[] {
+  return splitList(value).flatMap((entry) => {
+    const m = /^(\S+)\s+([^\s+]+(?:\+[^\s+]+)*)$/.exec(entry);
+    if (!m) throw new Error(`Invalid --meals entry "${entry}" (expected "<day> <category>[+<category>]")`);
+    const mealDay = day(m[1]!);
+    return m[2]!.split('+').map((c) => ({ day: mealDay, category: category(c) }));
+  });
+}
+
 function printView(v: ScheduleView): void {
   console.log(`summary: ${v.summary}`);
   console.log(`nextSendAt: ${v.nextSendAt ?? '-'}`);
   console.log(`cookDays: ${v.cookDays.join(', ')}`);
+  console.log(`meals: ${weekMeals(v)}`);
   console.log(`cooldownDays: ${v.cooldownDays}`);
   console.log(`recipients: ${v.recipients.join(', ')}`);
   console.log(`pausedUntil: ${v.pausedUntil ?? '-'}`);
   console.log(`allowedBilkovina: ${v.allowedBilkovina.join(', ')}`);
   console.log(`novinky: ${v.novinky}`);
+  console.log(`novinkyDays: ${v.novinkyDays.join(', ')}`);
+  console.log(`weekdayMaxMinutes: ${v.weekdayMaxMinutes ?? '-'}`);
+  console.log(`householdNote: ${v.householdNote || '-'}`);
   console.log(`nextMeals: ${v.nextMeals.join(', ') || '-'}`);
 }
 
 interface SetOptions {
   send?: string;
   cook?: string;
+  meals?: string;
+  novinkyDays?: string;
+  weekdayMax?: string;
+  note?: string;
   cooldown?: string;
   recipients?: string;
 }
@@ -70,19 +94,32 @@ export function registerSchedule(program: Command): void {
     .description('Change the schedule')
     .option('--send <when>', 'send day and hour, e.g. "út 18" or "tue 18:00"')
     .option('--cook <days>', 'comma-separated cooking days')
+    .option('--meals <list>', 'whole week, e.g. "po polevka+hlavni-jidlo, čt hlavni-jidlo"')
+    .option('--novinky-days <days>', 'comma-separated days for new recipes')
+    .option('--weekday-max <minutes>', 'longest preparation from Monday to Friday (5-600), or "none"')
+    .option('--note <text>', 'household note for the AI meal chooser, an empty string removes it')
     .option('--cooldown <n>', 'cooldown in days')
     .option('--recipients <emails>', 'comma-separated recipient emails')
     .action(async (opts: SetOptions) => {
       const patch: SchedulePatch = {};
       if (opts.send !== undefined) Object.assign(patch, parseSend(opts.send));
       if (opts.cook !== undefined) patch.cookDays = splitList(opts.cook).map(day);
+      if (opts.meals !== undefined) patch.meals = parseMeals(opts.meals);
+      if (opts.novinkyDays !== undefined) patch.novinkyDays = splitList(opts.novinkyDays).map(day);
+      if (opts.weekdayMax !== undefined) {
+        patch.weekdayMaxMinutes = opts.weekdayMax === 'none' ? null : parseIntOption(opts.weekdayMax, '--weekday-max', 5, 600);
+      }
+      if (opts.note !== undefined) patch.householdNote = opts.note;
       if (opts.cooldown !== undefined) patch.cooldownDays = parseIntOption(opts.cooldown, '--cooldown', 0);
       if (opts.recipients !== undefined) patch.recipients = splitList(opts.recipients);
       if (Object.keys(patch).length === 0) {
-        throw new Error('At least one of --send, --cook, --cooldown, --recipients is required');
+        throw new Error('At least one of --send, --cook, --meals, --novinky-days, --weekday-max, --note, --cooldown, --recipients is required');
       }
       const view = await setSchedule(createDeps(), { patch, actor: cliActor() });
       console.log(view.summary);
+      for (const s of view.shortages ?? []) {
+        console.log(`warning: ${s.recipes} usable ${s.category} recipes for ${s.meals} meals a week`);
+      }
     });
 
   schedule

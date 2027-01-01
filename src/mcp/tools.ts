@@ -2,7 +2,8 @@
 import { RECIPE_STYLE, RECIPE_TEMPLATE } from './recipeDocs.generated.js';
 import type { CallToolResult, McpServer, ServerContext, ToolAnnotations } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { parseDay } from '../core/week.js';
+import { parseDay, sendsWeekAhead } from '../core/week.js';
+import { mealName, parseSlotKey, weekMeals } from '../ops/describe.js';
 import { formatTime } from '../ops/schedule.js';
 import {
   addProducts, cartCandidates, fixRecipes, getHistory, getRecipe, getRohlikCart, getSchedule, getWeekPlan, listRecipes, pause,
@@ -13,8 +14,9 @@ import {
   OpError, type Actor, type CartCandidateItem, type CookedCorrection, type Deps, type ScheduleView, type SchedulePatch, type WeekPlanView,
 } from '../ops/types.js';
 import {
-  BILKOVINA, CATEGORY_DIR, DAYS, DEFAULT_ALLOWED_BILKOVINA, NOVINKY_MODES, OMACKA, RECIPE_STAV, RECIPE_TYP,
-  type ActionTarget, type Day, type PickCandidate, type RohlikCartItem,
+  BILKOVINA, CATEGORY_DIR, DAYS, DEFAULT_ALLOWED_BILKOVINA, DEFAULT_CATEGORY, DEFAULT_WEEKDAY_MAX_MINUTES, NOVINKY_MODES, OMACKA,
+  RECIPE_STAV, RECIPE_TYP, WEEKEND,
+  type ActionTarget, type Day, type PickCandidate, type RecipeTyp, type RohlikCartItem, type SlotKey,
 } from '../types.js';
 
 const READ: ToolAnnotations = { readOnlyHint: true };
@@ -23,12 +25,17 @@ const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, id
 const CATEGORY_HELP = RECIPE_TYP.map((t) => `${t} (folder ${CATEGORY_DIR[t]})`).join(', ');
 
 const DAY_HELP = 'Day of the week: English (thu, thursday) or Czech names (čtvrtek, čt, sobota) are accepted.';
+const MEAL_HELP = 'When a day has more meals, add the number of the meal, e.g. sat-2 for the second meal on Saturday.';
 const weekStartArg = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .optional()
-  .describe('Monday of the cooking week (YYYY-MM-DD); defaults to the current/upcoming week.');
+  .describe('Monday of the cooking week (YYYY-MM-DD); defaults to the current/upcoming week. When the email goes out a week ahead, pass the Monday of the week you mean.');
 const dateArg = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('Cooking date YYYY-MM-DD (today or earlier).');
+const mealArgs = {
+  category: z.enum(RECIPE_TYP).optional().describe('Which meal of the day, when it has more of them: its category.'),
+  meal: z.number().int().min(1).max(4).optional().describe('Which meal of the day, when it has more of them: its order from 1.'),
+};
 
 interface ToolOk {
   text: string;
@@ -39,6 +46,19 @@ function toDay(value: string): Day {
   const day = parseDay(value);
   if (!day) throw new OpError('invalid', `unknown day "${value}"`);
   return day;
+}
+
+function toKey(value: string): SlotKey {
+  const key = parseSlotKey(value);
+  if (!key) throw new OpError('invalid', `unknown day "${value}"`);
+  return key;
+}
+
+function pickedMeal(args: { category?: RecipeTyp; meal?: number }): { category?: RecipeTyp; slot?: number } {
+  return {
+    ...(args.category !== undefined ? { category: args.category } : {}),
+    ...(args.meal !== undefined ? { slot: args.meal } : {}),
+  };
 }
 
 function actorOf(ctx: ServerContext): Actor | null {
@@ -63,30 +83,44 @@ async function run(ctx: ServerContext, fn: (actor: Actor) => Promise<ToolOk>): P
 
 function summarizeWeek(view: WeekPlanView): string {
   if (!view.plan) return `Week ${view.weekStart}: no plan yet.`;
+  const empty = view.empty ?? [];
+  const all = [...view.current.map(({ item }) => item), ...empty];
   const days = [
-    ...view.current.map(({ item, recipe }) => ({ day: item.day, text: `${item.day} — ${recipe?.title ?? item.recipeTitle}` })),
-    ...(view.empty ?? []).map((e) => ({ day: e.day, text: `${e.day} — nothing cooked` })),
+    ...view.current.map(({ item, recipe }) => ({ meal: item, title: recipe?.title ?? item.recipeTitle })),
+    ...empty.map((e) => ({ meal: e, title: 'nothing cooked' })),
   ]
-    .sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day))
-    .map((d) => d.text);
+    .sort((a, b) => DAYS.indexOf(a.meal.day) - DAYS.indexOf(b.meal.day) || (a.meal.slot ?? 1) - (b.meal.slot ?? 1))
+    .map((d) => `${mealName(d.meal, all)} — ${d.title}`);
   return `Week ${view.weekStart} (${view.plan.status}): ${days.length ? days.join('; ') : 'no dishes'}.`;
 }
 
 function describeCorrection(c: CookedCorrection): string {
   const was = c.previous?.title ?? 'nothing cooked';
   const now = c.now?.title ?? 'nothing cooked';
-  return c.changed ? `${c.date} (${c.day}): ${was} → ${now}.` : `${c.date} (${c.day}): already recorded as ${now}.`;
+  const meal = c.category && c.category !== DEFAULT_CATEGORY ? `${c.day} ${c.category}` : c.day;
+  return c.changed ? `${c.date} (${meal}): ${was} → ${now}.` : `${c.date} (${meal}): already recorded as ${now}.`;
 }
 
 function summarizeSchedule(s: ScheduleView): string {
   const paused = s.pausedUntil ? ` Paused until ${s.pausedUntil}.` : '';
   const next = s.nextSendAt ? ` Next email: ${s.nextSendAt}.` : '';
   const queued = s.nextMeals.length ? ` Requested next: ${s.nextMeals.join(', ')}.` : '';
-  return `Email ${s.sendDay} ${formatTime(s.sendHour, s.sendMinute)}, cooking ${s.cookDays.join(', ')}, cooldown ${s.cooldownDays} days, recipients ${s.recipients.join(', ') || 'none'}. Allowed proteins: ${s.allowedBilkovina.join(', ')}. New recipes: ${s.novinky}.${queued}${paused}${next}`;
+  const ahead = sendsWeekAhead(s) ? ' for the next week' : '';
+  const meals = s.meals ? `meals ${weekMeals(s)}` : `cooking ${s.cookDays.join(', ')}`;
+  const weekendOnly = s.novinkyDays.length === WEEKEND.length && WEEKEND.every((d) => s.novinkyDays.includes(d));
+  const novinkyDays = weekendOnly ? '' : ` New recipe days: ${s.novinkyDays.join(', ')}.`;
+  let limit = '';
+  if (s.weekdayMaxMinutes === null) limit = ' No weekday time limit.';
+  else if (s.weekdayMaxMinutes !== DEFAULT_WEEKDAY_MAX_MINUTES) limit = ` Weekday limit: ${s.weekdayMaxMinutes} min.`;
+  const note = s.householdNote ? ` Household note: ${s.householdNote.replace(/\.$/, '')}.` : '';
+  const warnings = (s.shortages ?? [])
+    .map((x) => ` Warning: only ${x.recipes} usable ${x.category} recipes for ${x.meals} meals a week, so dishes repeat within a week.`)
+    .join('');
+  return `Email ${s.sendDay} ${formatTime(s.sendHour, s.sendMinute)}${ahead}, ${meals}, cooldown ${s.cooldownDays} days, recipients ${s.recipients.join(', ') || 'none'}. Allowed proteins: ${s.allowedBilkovina.join(', ')}. New recipes: ${s.novinky}.${novinkyDays}${limit}${note}${queued}${paused}${next}${warnings}`;
 }
 
 function toTarget(value: string): ActionTarget {
-  return value.trim().toLowerCase() === 'all' ? 'all' : toDay(value);
+  return value.trim().toLowerCase() === 'all' ? 'all' : toKey(value);
 }
 
 const MAX_LISTED_CANDIDATES = 8;
@@ -129,7 +163,7 @@ const CANDIDATES_HELP = [
   'Then call add_products_to_cart with your choices.',
   'Sources (pass exactly one): `target` for the planned days; `recipes` for one-off shopping for any recipe (e.g. pancakes for Sunday): find it with list_recipes (all categories) and pass its slug; `items` when the recipe has no shopping list: read it with get_recipe and pass its ingredients as shopping queries (e.g. "hladká mouka", amounts in g/ml/ks; skip water, salt and similar pantry staples unless the user asks).',
   'One-off shopping (recipes or items) does not change the meal plan, the history or the queue; call add_products_to_cart with remember=false for it.',
-  `Target: "all" or a day. ${DAY_HELP}`,
+  `Target: "all" or a day. ${DAY_HELP} ${MEAL_HELP}`,
 ].join(' ');
 
 function recipeStyleDocs(): string {
@@ -142,7 +176,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
     {
       title: 'Get week plan',
       description:
-        'What are we cooking this week? Returns the dinner plan for a week (default: the current/upcoming one) with each cooking day, its recipe, and whether the plan email was sent.',
+        'What are we cooking this week? Returns the meal plan for a week (default: the current/upcoming one) with each planned meal, its recipe, and whether the plan email was sent.',
       inputSchema: z.object({ week_start: weekStartArg }),
       annotations: READ,
     },
@@ -166,7 +200,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
       run(ctx, async () => {
         const previews = await previewPlan(getDeps(), { weeks: args.weeks });
         const text = previews
-          .map((p) => `Week ${p.weekStart}: ${p.items.map((i) => `${i.day} — ${i.recipe.title}`).join('; ') || 'no dishes'}.`)
+          .map((p) => `Week ${p.weekStart}: ${p.items.map((i) => `${mealName(i, p.items)} — ${i.recipe.title}`).join('; ') || 'no dishes'}.`)
           .join(' ');
         return { text: text || 'Nothing to preview.', data: previews };
       }),
@@ -236,7 +270,12 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
         const history = await getHistory(getDeps(), { weeks: args.weeks });
         const text = history
           .map((w) => {
-            const items = w.items.map((i) => `${i.day} — ${i.recipeTitle ?? 'nothing cooked'}${i.replaced ? ' (swapped)' : ''}`).join('; ');
+            const items = w.items
+              .map((i) => {
+                const all = w.items.filter((x) => x === i || (!x.replaced && !(i.replaced && x.day === i.day && x.slot === i.slot)));
+                return `${mealName(i, all)} — ${i.recipeTitle ?? 'nothing cooked'}${i.replaced ? ' (swapped)' : ''}`;
+              })
+              .join('; ');
             return `Week ${w.weekStart} (${w.status}): ${items || 'no dishes'}.`;
           })
           .join(' ');
@@ -249,7 +288,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
     {
       title: 'Get schedule',
       description:
-        'When the weekly plan email goes out, which days we cook, whether emails are paused, the recipe cooldown, recipients, the allowed proteins, how often new recipes are planned, and the requested next meals.',
+        'When the weekly plan email goes out, which meals are planned on which days, whether emails are paused, the recipe cooldown, recipients, the allowed proteins, how often and on which days new recipes are planned, the weekday time limit, the household\'s note for the AI, and the requested next meals.',
       inputSchema: z.object({}),
       annotations: READ,
     },
@@ -348,14 +387,23 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
   server.registerTool(
     'reroll_day',
     {
-      title: 'Swap a day’s recipe',
-      description: `Replace the recipe planned for one cooking day with another one that fits the rotation rules, then email the household the updated plan. ${DAY_HELP}`,
-      inputSchema: z.object({ day: z.string().min(1).describe(DAY_HELP), week_start: weekStartArg }),
+      title: 'Swap a planned recipe',
+      description: `Replace the recipe of one planned meal with another one that fits the rotation rules, then email the household the updated plan. ${DAY_HELP} ${MEAL_HELP}`,
+      inputSchema: z.object({
+        day: z.string().min(1).describe(`${DAY_HELP} ${MEAL_HELP}`),
+        category: z.enum(RECIPE_TYP).optional().describe('Which meal of the day, when it has more of them.'),
+        week_start: weekStartArg,
+      }),
       annotations: WRITE,
     },
     (args, ctx) =>
       run(ctx, async (actor) => {
-        const view = await rerollDay(getDeps(), { day: toDay(args.day), weekStart: args.week_start, actor });
+        const view = await rerollDay(getDeps(), {
+          day: toKey(args.day),
+          ...(args.category !== undefined ? { category: args.category } : {}),
+          weekStart: args.week_start,
+          actor,
+        });
         return { text: summarizeWeek(view), data: view };
       }),
   );
@@ -366,7 +414,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
       title: 'Get Rohlík cart candidates',
       description: CANDIDATES_HELP,
       inputSchema: z.object({
-        target: z.string().min(1).optional().describe(`Planned days: "all" or a day. ${DAY_HELP}`),
+        target: z.string().min(1).optional().describe(`Planned days: "all" or a day. ${DAY_HELP} ${MEAL_HELP}`),
         week_start: weekStartArg,
         recipes: z
           .array(z.string().min(1))
@@ -494,7 +542,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
     'set_schedule',
     {
       title: 'Change schedule',
-      description: `Change when the weekly plan email goes out, which days we cook, the recipe cooldown, the recipients, the allowed proteins, or how often new recipes are planned. Only the given fields change. ${DAY_HELP}`,
+      description: `Change what is planned each week and when the plan email goes out: any number of meals (up to 4 a day) from any category on any days, the recipe cooldown, the recipients, the allowed proteins, how often new recipes are planned, the weekday time limit, or the household's note. Only the given fields change. When the user gives only numbers (e.g. "five main dishes and two soups a week"), propose the days, and call this after the user agrees. An email day that is not before the first meal of the week plans the next week. When this week has no plan yet, its new email time has passed and its first meal is still ahead, the email goes out within minutes; say so before changing the time. Tell the user about every warning in the result. ${DAY_HELP}`,
       inputSchema: z.object({
         send_day: z.string().min(1).optional().describe(`Day the email is sent. ${DAY_HELP}`),
         send_hour: z.number().int().min(0).max(23).optional().describe('Hour the email is sent (0–23, Prague time).'),
@@ -505,7 +553,18 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
           .max(59)
           .optional()
           .describe('Minute the email is sent (0–59), e.g. 30 for 18:30. The email goes out within 5 minutes of the time.'),
-        cook_days: z.array(z.string().min(1)).optional().describe(`Cooking days. ${DAY_HELP}`),
+        meals: z
+          .array(z.object({ day: z.string().min(1).describe(DAY_HELP), category: z.enum(RECIPE_TYP) }))
+          .min(1)
+          .max(28)
+          .optional()
+          .describe(
+            `The whole week at once, one entry per meal (replaces all planned meals); repeat an entry for two meals of the same category on a day. Categories: ${CATEGORY_HELP}. Do not combine with cook_days.`,
+          ),
+        cook_days: z
+          .array(z.string().min(1))
+          .optional()
+          .describe(`Shortcut for main dishes: one on each of these days; planned meals of other categories stay. ${DAY_HELP}`),
         cooldown_days: z.number().int().min(0).max(60).optional().describe('Minimum days before a recipe repeats (0–60).'),
         recipients: z.array(z.string().email()).optional().describe('Email recipients.'),
         allowed_proteins: z
@@ -513,14 +572,33 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
           .min(1)
           .optional()
           .describe(
-            `Main proteins the weekly plan may pick (replaces the whole list). The meat-only default is ${DEFAULT_ALLOWED_BILKOVINA.join(', ')}. To allow vegetarian dishes add bez-masa, lusteniny, vejce and tofu.`,
+            `Main proteins the weekly plan may pick (replaces the whole list). The meat-only default is ${DEFAULT_ALLOWED_BILKOVINA.join(', ')}. To allow vegetarian dishes add bez-masa, lusteniny, vejce and tofu. Applies to main dishes only.`,
           ),
         novinky: z
           .enum(NOVINKY_MODES)
           .optional()
           .describe(
-            'How often new (novinka) recipes are planned: none = never; sometimes = occasionally on a weekend day, at most one every 14 days (default); often = more often on a weekend day, at most one every 7 days.',
+            'How often new (novinka) recipes are planned: none = never; sometimes = occasionally on the days set by novinky_days, at most one every 14 days (default); often = more often on the days set by novinky_days, at most one every 7 days.',
           ),
+        novinky_days: z
+          .array(z.string().min(1))
+          .min(1)
+          .max(7)
+          .optional()
+          .describe('Days on which new (novinka) recipes may be planned; default Saturday and Sunday.'),
+        weekday_max_minutes: z
+          .number()
+          .int()
+          .min(5)
+          .max(600)
+          .nullable()
+          .optional()
+          .describe('Dishes that take longer are avoided from Monday to Friday (default 45); null = no limit.'),
+        household_note: z
+          .string()
+          .max(500)
+          .optional()
+          .describe('A note for the AI that picks the most varied week, e.g. who the meals are for or what to avoid; an empty string removes it.'),
       }),
       annotations: WRITE,
     },
@@ -530,11 +608,15 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
         if (args.send_day !== undefined) patch.sendDay = toDay(args.send_day);
         if (args.send_hour !== undefined) patch.sendHour = args.send_hour;
         if (args.send_minute !== undefined) patch.sendMinute = args.send_minute;
+        if (args.meals !== undefined) patch.meals = args.meals.map((m) => ({ day: toDay(m.day), category: m.category }));
         if (args.cook_days !== undefined) patch.cookDays = args.cook_days.map(toDay);
         if (args.cooldown_days !== undefined) patch.cooldownDays = args.cooldown_days;
         if (args.recipients !== undefined) patch.recipients = args.recipients;
         if (args.allowed_proteins !== undefined) patch.allowedBilkovina = args.allowed_proteins;
         if (args.novinky !== undefined) patch.novinky = args.novinky;
+        if (args.novinky_days !== undefined) patch.novinkyDays = args.novinky_days.map(toDay);
+        if (args.weekday_max_minutes !== undefined) patch.weekdayMaxMinutes = args.weekday_max_minutes;
+        if (args.household_note !== undefined) patch.householdNote = args.household_note;
         const schedule = await setSchedule(getDeps(), { patch, actor });
         return { text: summarizeSchedule(schedule), data: schedule };
       }),
@@ -545,19 +627,22 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
     {
       title: 'Request the next meals',
       description:
-        'Choose what we cook next, in cooking order. This overrides the rotation rules (cooldown, protein, status) because the user has the final say. The recipes fill the next cooking slots in order, including the not-yet-cooked days of the current week\'s sent plan (an updated plan email is sent), and the rest is queued for the following weeks. Replaces the previous queue; an empty list clears it. Use list_recipes to find the slugs first.',
+        'Choose what we cook next, in cooking order. This overrides the rotation rules (cooldown, protein, status) because the user has the final say. The recipes fill the next cooking slots in order, including the not-yet-cooked days of the current week\'s sent plan (an updated plan email is sent), and the rest is queued for the following weeks. A recipe goes to the next meal of its own category; when that category is not planned at all, it takes a main dish. Replaces the previous queue; an empty list clears it. Use list_recipes to find the slugs first.',
       inputSchema: z.object({
         recipes: z
           .array(z.string().min(1))
-          .max(6)
-          .describe('Recipe slugs in cooking order (max 6); an empty list clears the queue.'),
+          .max(28)
+          .describe('Recipe slugs in cooking order (max 6, or the number of meals planned a week when that is more); an empty list clears the queue.'),
       }),
       annotations: WRITE,
     },
     (args, ctx) =>
       run(ctx, async (actor) => {
         const result = await setNextMeals(getDeps(), { slugs: args.recipes, actor });
-        const applied = result.applied.map((a) => `${a.day} — ${a.title}`).join('; ') || 'none';
+        const applied =
+          result.applied
+            .map((a) => `${a.day}${(a.category ?? 'hlavni-jidlo') === 'hlavni-jidlo' ? '' : ` ${a.category}`} — ${a.title}`)
+            .join('; ') || 'none';
         const queued = result.queued.map((q) => q.title).join('; ') || 'none';
         return { text: `Applied: ${applied}. Queued: ${queued}.`, data: result };
       }),
@@ -572,12 +657,13 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
       inputSchema: z.object({
         date: dateArg,
         recipe: z.string().min(1).describe('Slug of the recipe we actually cooked (any category); find it with list_recipes.'),
+        ...mealArgs,
       }),
       annotations: WRITE,
     },
     (args, ctx) =>
       run(ctx, async (actor) => {
-        const r = await recordCookedMeal(getDeps(), { date: args.date, slug: args.recipe, actor });
+        const r = await recordCookedMeal(getDeps(), { date: args.date, slug: args.recipe, ...pickedMeal(args), actor });
         return { text: describeCorrection(r), data: r };
       }),
   );
@@ -588,12 +674,12 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
       title: 'Record that we cooked nothing',
       description:
         'Correct the record for a past day (today or earlier): nothing from the plan was cooked. The slot for that date is cleared and the planned recipe is freed again — it no longer counts as cooked or toward the cooldown, so the next plans may pick it again, even for the very next slot. The date must be a planned cooking day of a sent plan; use get_history to see the dates. No email is sent. To undo, call record_cooked_meal for the same date.',
-      inputSchema: z.object({ date: dateArg }),
+      inputSchema: z.object({ date: dateArg, ...mealArgs }),
       annotations: WRITE,
     },
     (args, ctx) =>
       run(ctx, async (actor) => {
-        const r = await recordCookedMeal(getDeps(), { date: args.date, slug: null, actor });
+        const r = await recordCookedMeal(getDeps(), { date: args.date, slug: null, ...pickedMeal(args), actor });
         return { text: describeCorrection(r), data: r };
       }),
   );
@@ -716,7 +802,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
     {
       title: 'Change recipe status',
       description:
-        'Change a recipe\'s status on request: overeno (tried and liked; the rotation may pick it on any cooking day), novinka (new to try; only on the weekend, per the novinky setting) or archiv (no longer planned). Opens a pull request in the recipes repo that changes only the stav line; the new status applies once the user merges it. Use list_recipes to find the slug.',
+        'Change a recipe\'s status on request: overeno (tried and liked; the rotation may pick it on any cooking day), novinka (new to try; only on the days and as often as the novinky settings allow) or archiv (no longer planned). Opens a pull request in the recipes repo that changes only the stav line; the new status applies once the user merges it. Use list_recipes to find the slug.',
       inputSchema: z.object({
         slug: z.string().min(1).describe('Recipe slug.'),
         stav: z.enum(RECIPE_STAV).describe('New status.'),

@@ -1,4 +1,5 @@
 import { createDeps } from '../deps.js';
+import { mealLabel } from '../ops/common.js';
 import { previewPlan } from '../ops/index.js';
 import { DAY_CS, formatDateCs } from '../core/week.js';
 import type { EmailDay, WeeklyEmailInput } from '../email/template.js';
@@ -18,9 +19,10 @@ export async function liveEmailInput(): Promise<WeeklyEmailInput> {
     day: item.day,
     dayLabel: capitalize(DAY_CS[item.day]),
     dateLabel: formatDateCs(item.date),
+    mealLabel: mealLabel(item, p.items),
     recipe: item.recipe,
     recipeUrl: `https://github.com/${recipesRepo}/blob/main/${item.recipe.path}`,
-    cartUrl: actionUrl,
+    cartUrl: item.recipe.nakup.length > 0 ? actionUrl : '',
     rerollUrl: actionUrl,
     changed: false,
   }));
@@ -37,7 +39,7 @@ export async function liveEmailInput(): Promise<WeeklyEmailInput> {
   return {
     weekLabel,
     days,
-    cartAllUrl: actionUrl,
+    cartAllUrl: p.items.some((i) => i.recipe.nakup.length > 0) ? actionUrl : '',
     novinkyToConfirm: [],
     isUpdate: false,
   };

@@ -369,6 +369,132 @@ describe('MCP tools', () => {
     expect(textOf(result)).toBe('Pull request opened (novinka -> overeno): https://pr/1. The status applies after merging.');
   });
 
+  it('set_schedule maps the meals, new recipe days, weekday limit and note, and prints a shortage warning', async () => {
+    const meals = [
+      { day: 'mon' as const, category: 'polevka' as const },
+      { day: 'mon' as const, category: 'hlavni-jidlo' as const },
+      { day: 'tue' as const, category: 'hlavni-jidlo' as const },
+      { day: 'tue' as const, category: 'hlavni-jidlo' as const },
+    ];
+    vi.mocked(ops.setSchedule).mockResolvedValue({
+      sendDay: 'sun',
+      sendHour: 18,
+      sendMinute: 0,
+      cookDays: ['mon', 'tue'],
+      meals,
+      novinkyDays: ['fri', 'sat'],
+      weekdayMaxMinutes: null,
+      householdNote: 'no nuts',
+      cooldownDays: 14,
+      recipients: [],
+      pausedUntil: null,
+      lastAlertAt: null,
+      allowedBilkovina: ['kure'],
+      novinky: 'sometimes',
+      nextMeals: [],
+      summary: '',
+      nextSendAt: '2026-11-01T17:00:00.000Z',
+      shortages: [{ category: 'polevka', meals: 2, recipes: 1 }],
+    });
+    const result = await client.callTool({
+      name: 'set_schedule',
+      arguments: {
+        meals: [
+          { day: 'pondělí', category: 'polevka' },
+          { day: 'po', category: 'hlavni-jidlo' },
+          { day: 'tuesday', category: 'hlavni-jidlo' },
+          { day: 'tue', category: 'hlavni-jidlo' },
+        ],
+        novinky_days: ['pátek', 'sat'],
+        weekday_max_minutes: null,
+        household_note: 'no nuts',
+      },
+    });
+    expect(result.isError).toBeFalsy();
+    expect(ops.setSchedule).toHaveBeenCalledWith(deps, {
+      patch: { meals, novinkyDays: ['fri', 'sat'], weekdayMaxMinutes: null, householdNote: 'no nuts' },
+      actor: { kind: 'mcp', id: 'marek' },
+    });
+    expect(textOf(result)).toBe(
+      'Email sun 18:00 for the next week, meals mon polevka + hlavni-jidlo, tue 2× hlavni-jidlo, cooldown 14 days, recipients none. ' +
+        'Allowed proteins: kure. New recipes: sometimes. New recipe days: fri, sat. No weekday time limit. Household note: no nuts. ' +
+        'Next email: 2026-11-01T17:00:00.000Z. ' +
+        'Warning: only 1 usable polevka recipes for 2 meals a week, so dishes repeat within a week.',
+    );
+  });
+
+  it('reroll_day passes the number of the meal and the category', async () => {
+    vi.mocked(ops.rerollDay).mockResolvedValue(weekView as never);
+    await client.callTool({ name: 'reroll_day', arguments: { day: 'sat-2', category: 'polevka' } });
+    expect(ops.rerollDay).toHaveBeenCalledWith(deps, {
+      day: 'sat-2',
+      category: 'polevka',
+      weekStart: undefined,
+      actor: { kind: 'mcp', id: 'marek' },
+    });
+  });
+
+  it('get_cart_candidates passes one meal of a day as the target', async () => {
+    vi.mocked(ops.cartCandidates).mockResolvedValue({ source: 'plan', weekStart: '2026-10-26', target: 'sat-2', items: [], pantryNotSearched: [] });
+    await client.callTool({ name: 'get_cart_candidates', arguments: { target: 'sat-2' } });
+    expect(vi.mocked(ops.cartCandidates).mock.calls.at(-1)![1]).toMatchObject({ target: 'sat-2' });
+  });
+
+  it('record_no_meal passes the category and the order of the meal', async () => {
+    vi.mocked(ops.recordCookedMeal).mockResolvedValue({
+      date: '2026-10-31',
+      day: 'sat',
+      category: 'polevka',
+      weekStart: '2026-10-26',
+      previous: { slug: 'z', title: 'Z' },
+      now: null,
+      changed: true,
+    });
+    const result = await client.callTool({ name: 'record_no_meal', arguments: { date: '2026-10-31', category: 'polevka', meal: 1 } });
+    expect(ops.recordCookedMeal).toHaveBeenCalledWith(deps, {
+      date: '2026-10-31',
+      slug: null,
+      category: 'polevka',
+      slot: 1,
+      actor: { kind: 'mcp', id: 'marek' },
+    });
+    expect(textOf(result)).toBe('2026-10-31 (sat polevka): Z → nothing cooked.');
+  });
+
+  it('get_week_plan numbers the meals of a day with a soup and a main dish', async () => {
+    vi.mocked(ops.getWeekPlan).mockResolvedValue({
+      ...weekView,
+      current: [
+        { item: { day: 'sat', slot: 2, category: 'hlavni-jidlo', recipeTitle: 'Guláš' }, recipe: null },
+        { item: { day: 'sat', slot: 1, category: 'polevka', recipeTitle: 'Vývar' }, recipe: null },
+      ],
+      empty: [],
+    } as never);
+    const result = await client.callTool({ name: 'get_week_plan', arguments: {} });
+    expect(textOf(result)).toBe('Week 2026-10-26 (sent): sat-1 polevka — Vývar; sat-2 hlavni-jidlo — Guláš.');
+  });
+
+  it('get_history does not count a swapped dish as another meal', async () => {
+    const item = { day: 'thu' as const, date: '2026-10-22', category: 'hlavni-jidlo' as const, slot: 1 };
+    vi.mocked(ops.getHistory).mockResolvedValue([
+      {
+        weekStart: '2026-10-19',
+        status: 'sent',
+        items: [
+          { ...item, recipeSlug: 'a', recipeTitle: 'A', replaced: true },
+          { ...item, recipeSlug: 'b', recipeTitle: 'B', replaced: false },
+        ],
+      },
+    ]);
+    const result = await client.callTool({ name: 'get_history', arguments: {} });
+    expect(textOf(result)).toBe('Week 2026-10-19 (sent): thu — A (swapped); thu — B.');
+  });
+
+  it('no tool mentions dinner', async () => {
+    const { tools } = await client.listTools();
+    expect(JSON.stringify(tools).toLowerCase()).not.toContain('dinner');
+  });
+
   it('returns Not authenticated without authInfo', async () => {
     const anon = await connect(undefined);
     const result = await anon.callTool({ name: 'get_schedule', arguments: {} });
@@ -392,5 +518,28 @@ describe('createMcpEndpoint', () => {
     );
     expect(res.status).toBe(401);
     expect(res.headers.get('WWW-Authenticate')).toBeTruthy();
+  });
+
+  it('introduces itself as a planner of meals, not dinners', async () => {
+    vi.resetModules();
+    vi.doMock('../../src/mcp/auth.js', () => ({ verifyAccessToken: async () => authInfo }));
+    const { createMcpEndpoint } = await import('../../src/mcp/server.js');
+    vi.doUnmock('../../src/mcp/auth.js');
+    const res = await createMcpEndpoint(() => deps)(
+      new Request('https://example.test/api/mcp', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: 'Bearer t' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test-client', version: '1.0.0' } },
+        }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain("plans the household's weekly meals");
+    expect(body.toLowerCase()).not.toContain('dinner');
   });
 });

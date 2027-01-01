@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import { createDeps } from '../deps.js';
+import { mealName } from '../ops/describe.js';
 import { previewPlan } from '../ops/index.js';
 
 export function parseIntOption(value: string, name: string, min: number, max?: number): number {
@@ -20,8 +21,14 @@ export function registerPlan(program: Command): void {
       const previews = await previewPlan(createDeps(), { weeks });
       for (const p of previews) {
         console.log(`Week ${p.weekStart}`);
-        for (const { day, date, recipe: r } of p.items) {
-          console.log(`  ${day} ${date}  ${r.title}  (${r.bilkovina}/${r.omacka}, ${r.casMin} min, ${r.stav})`);
+        for (const item of p.items) {
+          const r = item.recipe;
+          const details = [
+            [r.bilkovina, r.omacka].filter(Boolean).join('/'),
+            r.casMin === null ? null : `${r.casMin} min`,
+            r.stav,
+          ].filter(Boolean);
+          console.log(`  ${mealName(item, p.items)} ${item.date}  ${r.title}  (${details.join(', ')})`);
         }
         for (const relaxed of p.relaxed) {
           const line =
