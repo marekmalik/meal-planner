@@ -4,8 +4,11 @@ export interface EmailDay {
   day: Day;
   dayLabel: string;
   dateLabel: string;
+  /** Category shown next to the date; absent or null for a main dish that is the only meal of its day. */
+  mealLabel?: string | null;
   recipe: Recipe;
   recipeUrl: string;
+  /** '' when the recipe has no shopping list: no cart button. */
   cartUrl: string;
   rerollUrl: string;
   changed: boolean;
@@ -14,9 +17,12 @@ export interface EmailDay {
 export interface WeeklyEmailInput {
   weekLabel: string;
   days: EmailDay[];
+  /** '' when no recipe has a shopping list. */
   cartAllUrl: string;
   novinkyToConfirm: { title: string; recipeUrl: string }[];
   isUpdate: boolean;
+  /** Date the buttons expire, e.g. "10. ledna"; set when the email goes out the week before. */
+  expiresLabel?: string;
 }
 
 export function escapeHtml(s: string): string {

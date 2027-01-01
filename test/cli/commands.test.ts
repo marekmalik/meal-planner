@@ -25,6 +25,10 @@ const view = {
   sendHour: 19,
   sendMinute: 0,
   cookDays: ['thu', 'sat'],
+  meals: null,
+  novinkyDays: ['sat', 'sun'],
+  weekdayMaxMinutes: 45,
+  householdNote: '',
   cooldownDays: 21,
   recipients: ['a@example.com'],
   pausedUntil: null,
@@ -183,8 +187,8 @@ describe('history', () => {
         weekStart: '2026-10-19',
         status: 'sent',
         items: [
-          { day: 'thu', date: '2026-10-22', recipeSlug: 'a', recipeTitle: 'Staré', replaced: true },
-          { day: 'thu', date: '2026-10-22', recipeSlug: 'b', recipeTitle: 'Nové', replaced: false },
+          { day: 'thu', date: '2026-10-22', category: 'hlavni-jidlo', slot: 1, recipeSlug: 'a', recipeTitle: 'Staré', replaced: true },
+          { day: 'thu', date: '2026-10-22', category: 'hlavni-jidlo', slot: 1, recipeSlug: 'b', recipeTitle: 'Nové', replaced: false },
         ],
       },
     ]);

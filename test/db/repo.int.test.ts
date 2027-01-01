@@ -50,6 +50,10 @@ suite('Supabase repo (integration)', () => {
       sendHour: 18,
       sendMinute: 0,
       cookDays: ['thu', 'sat'],
+      meals: null,
+      novinkyDays: ['sat', 'sun'],
+      weekdayMaxMinutes: 45,
+      householdNote: '',
       cooldownDays: 14,
       recipients: [],
       pausedUntil: null,
@@ -119,6 +123,42 @@ suite('Supabase repo (integration)', () => {
       stav: 'overeno',
     });
     expect(await repo.history('2026-11-20')).toHaveLength(1);
+  });
+
+  it('stores the meals of the week and the other planning settings', async () => {
+    const before = await repo.getSettings();
+    try {
+      const meals = [
+        { day: 'mon' as const, category: 'polevka' as const },
+        { day: 'mon' as const, category: 'hlavni-jidlo' as const },
+        { day: 'sun' as const, category: 'hlavni-jidlo' as const },
+      ];
+      const saved = await repo.updateSettings({
+        meals, cookDays: ['mon', 'sun'], novinkyDays: ['sun', 'fri'], weekdayMaxMinutes: null, householdNote: 'bez hub',
+      });
+      expect(saved).toMatchObject({
+        meals, cookDays: ['mon', 'sun'], novinkyDays: ['fri', 'sun'], weekdayMaxMinutes: null, householdNote: 'bez hub',
+      });
+      expect(await repo.getSettings()).toEqual(saved);
+    } finally {
+      await repo.updateSettings(before);
+    }
+    expect(await repo.getSettings()).toEqual(before);
+  });
+
+  it('keeps several meals of a day apart and a replacement in its slot', async () => {
+    const { plan } = await repo.claimPlan('2026-12-07');
+    const [soup, main] = await repo.addPlanItems(plan.id, [
+      { ...item('sat', '2026-12-12', 'soup'), category: 'polevka', slot: 1 },
+      { ...item('sat', '2026-12-12', 'main'), category: 'hlavni-jidlo', slot: 2 },
+    ]);
+    expect([soup, main].map((i) => [i!.category, i!.slot])).toEqual([['polevka', 1], ['hlavni-jidlo', 2]]);
+    // Without category and slot, as the previous version of the app sends it.
+    const other = await repo.replacePlanItem(soup!.id, item('sat', '2026-12-12', 'other-soup'));
+    expect([other.category, other.slot]).toEqual(['polevka', 1]);
+    await repo.setPlanStatus(plan.id, 'sent');
+    const h = await repo.history('2026-12-01');
+    expect(h.map((e) => [e.recipeSlug, e.category ?? 'hlavni-jidlo']).sort()).toEqual([['main', 'hlavni-jidlo'], ['other-soup', 'polevka']]);
   });
 
   it('claimAction lets exactly one concurrent caller win', async () => {

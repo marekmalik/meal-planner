@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { DAYS, type ActionKind, type ActionTarget } from '../types.js';
+import { DAYS, MAX_MEALS_PER_DAY, type ActionKind, type ActionTarget } from '../types.js';
 
 export interface ActionTokenPayload {
   kind: ActionKind;
@@ -34,6 +34,8 @@ export function signToken(p: ActionTokenPayload, key: string): string {
   return `${body}.${hmac(key, body).toString('base64url')}`;
 }
 
+const TARGET_RE = new RegExp(`^(?:all|(?:${DAYS.join('|')})(?:-[1-${MAX_MEALS_PER_DAY}])?)$`);
+
 function isPayload(v: unknown): v is ActionTokenPayload {
   if (typeof v !== 'object' || v === null) return false;
   const o = v as Record<string, unknown>;
@@ -41,7 +43,7 @@ function isPayload(v: unknown): v is ActionTokenPayload {
     (o.kind === 'cart' || o.kind === 'reroll') &&
     typeof o.planId === 'string' &&
     typeof o.target === 'string' &&
-    (o.target === 'all' || (DAYS as readonly string[]).includes(o.target)) &&
+    TARGET_RE.test(o.target) &&
     typeof o.nonce === 'string' &&
     typeof o.exp === 'number' &&
     Number.isFinite(o.exp)

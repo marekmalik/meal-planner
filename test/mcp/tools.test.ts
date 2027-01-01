@@ -215,7 +215,7 @@ describe('MCP tools', () => {
 
   it('set_next_meals passes the slugs and summarizes the result', async () => {
     vi.mocked(ops.setNextMeals).mockResolvedValue({
-      applied: [{ day: 'sat', date: '2026-10-31', slug: 'chana-masala', title: 'Chana masala' }],
+      applied: [{ day: 'sat', date: '2026-10-31', category: 'hlavni-jidlo', slug: 'chana-masala', title: 'Chana masala' }],
       queued: [{ slug: 'licka', title: 'Hovězí líčka' }],
     });
     const result = await client.callTool({ name: 'set_next_meals', arguments: { recipes: ['chana-masala', 'licka'] } });
@@ -228,6 +228,7 @@ describe('MCP tools', () => {
     vi.mocked(ops.recordCookedMeal).mockResolvedValue({
       date: '2026-10-29',
       day: 'thu',
+      category: 'hlavni-jidlo',
       weekStart: '2026-10-26',
       previous: { slug: 'z', title: 'Z' },
       now: { slug: 'x', title: 'Y' },
@@ -243,6 +244,7 @@ describe('MCP tools', () => {
     vi.mocked(ops.recordCookedMeal).mockResolvedValue({
       date: '2026-10-29',
       day: 'thu',
+      category: 'hlavni-jidlo',
       weekStart: '2026-10-26',
       previous: { slug: 'z', title: 'Z' },
       now: null,
@@ -258,6 +260,7 @@ describe('MCP tools', () => {
     vi.mocked(ops.recordCookedMeal).mockResolvedValue({
       date: '2026-10-29',
       day: 'thu',
+      category: 'hlavni-jidlo',
       weekStart: '2026-10-26',
       previous: { slug: 'x', title: 'Y' },
       now: { slug: 'x', title: 'Y' },
@@ -290,6 +293,10 @@ describe('MCP tools', () => {
       sendHour: 18,
       sendMinute: 0,
       cookDays: ['thu', 'sat'],
+      meals: null,
+      novinkyDays: ['sat', 'sun'],
+      weekdayMaxMinutes: 45,
+      householdNote: '',
       cooldownDays: 14,
       recipients: [],
       pausedUntil: null,

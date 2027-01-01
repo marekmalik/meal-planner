@@ -1,8 +1,8 @@
 // Operations layer contract. Implemented by src/ops/*.ts; called by api/, the MCP tools and the CLI.
 import type { CategoryPatch, FrontmatterPatch, MarkdownPatch, RecipeRevision } from '../recipes/revise.js';
 import type {
-  ActionTarget, Bilkovina, CartResult, Day, Mailer, Plan, PlanItem, Recipe, RecipeIssue, RecipeSource,
-  MealChooser, NovinkyMode, PickCandidate, ProductPicker, RohlikCart, RecipeStav, RecipeTyp, Repo, RohlikClient, Settings,
+  ActionTarget, Bilkovina, CartResult, Day, Mailer, Plan, PlanItem, PlannedMeal, Recipe, RecipeIssue, RecipeSource,
+  MealChooser, NovinkyMode, PickCandidate, ProductPicker, RohlikCart, RecipeStav, RecipeTyp, Repo, RohlikClient, Settings, SlotKey,
 } from '../types.js';
 
 export interface AppConfig {
@@ -42,13 +42,16 @@ export interface Actor {
 export interface DraftItem {
   day: Day;
   date: string;
+  category: RecipeTyp;
+  /** Order within the day, from 1. */
+  slot: number;
   recipe: Recipe;
 }
 
 export interface PlanPreview {
   weekStart: string;
   items: DraftItem[];
-  relaxed: { day: Day; cooldownUsed: number }[];
+  relaxed: { day: SlotKey; cooldownUsed: number }[];
   log: string[];
 }
 
@@ -58,7 +61,7 @@ export interface WeekPlanView {
   /** Current (not replaced) items with the loaded recipe (null when the recipe left the repo). */
   current: { item: PlanItem; recipe: Recipe | null }[];
   /** Current slots where nothing was cooked. */
-  empty: { day: Day; date: string }[];
+  empty: { day: Day; date: string; category: RecipeTyp; slot: number }[];
 }
 
 export type TickOutcome =
@@ -73,17 +76,25 @@ export interface ScheduleView extends Settings {
   /** Human-readable Czech summary, e.g. "úterý 18:00, vaří se čtvrtek a sobota". */
   summary: string;
   nextSendAt: string | null;
+  /** Categories with fewer usable recipes than meals a week, so dishes repeat within a week; set after a change of meals. */
+  shortages?: { category: RecipeTyp; meals: number; recipes: number }[];
 }
 
 export interface SchedulePatch {
   sendDay?: Day;
   sendHour?: number;
   sendMinute?: number;
+  /** Shortcut: one main dish on each of these days; meals of other categories stay. */
   cookDays?: Day[];
+  /** The whole week at once; replaces every meal. Mutually exclusive with cookDays. */
+  meals?: PlannedMeal[];
   cooldownDays?: number;
   recipients?: string[];
   allowedBilkovina?: Bilkovina[];
   novinky?: NovinkyMode;
+  novinkyDays?: Day[];
+  weekdayMaxMinutes?: number | null;
+  householdNote?: string;
 }
 
 /** One shopping-list item with its Rohlík candidates, for Claude to choose from over MCP. */
@@ -140,7 +151,7 @@ export interface AddProductsResult {
 
 export interface NextMealsResult {
   /** Slots of the current week's sent plan that now hold the requested recipes. */
-  applied: { day: Day; date: string; slug: string; title: string }[];
+  applied: { day: Day; date: string; category: RecipeTyp; slug: string; title: string }[];
   /** Requests left for the following weeks, in order. */
   queued: { slug: string; title: string }[];
 }
@@ -149,13 +160,22 @@ export interface HistoryWeek {
   weekStart: string;
   status: Plan['status'];
   /** recipeSlug/recipeTitle null = nothing was cooked that day. */
-  items: { day: Day; date: string; recipeSlug: string | null; recipeTitle: string | null; replaced: boolean }[];
+  items: {
+    day: Day;
+    date: string;
+    category: RecipeTyp;
+    slot: number;
+    recipeSlug: string | null;
+    recipeTitle: string | null;
+    replaced: boolean;
+  }[];
 }
 
 /** Result of correcting what was actually cooked on a past day. */
 export interface CookedCorrection {
   date: string;
   day: Day;
+  category: RecipeTyp;
   weekStart: string;
   /** What the slot held before; null = nothing cooked. */
   previous: { slug: string; title: string } | null;
@@ -226,7 +246,8 @@ export interface Ops {
   previewPlan(deps: Deps, args: { weekStart?: string; weeks?: number }): Promise<PlanPreview[]>;
   getWeekPlan(deps: Deps, args: { weekStart?: string }): Promise<WeekPlanView>;
   runTick(deps: Deps, args: { source: 'pg_cron' | 'vercel' | 'manual'; force?: boolean }): Promise<TickOutcome>;
-  rerollDay(deps: Deps, args: { day: Day; weekStart?: string; actor: Actor }): Promise<WeekPlanView>;
+  /** A bare day works when it has one meal; otherwise pass its key (`sat-2`) or the category. */
+  rerollDay(deps: Deps, args: { day: SlotKey; category?: RecipeTyp; weekStart?: string; actor: Actor }): Promise<WeekPlanView>;
   addToCart(deps: Deps, args: { target: ActionTarget; weekStart?: string; actor: Actor }): Promise<CartResult>;
   getSchedule(deps: Deps): Promise<ScheduleView>;
   setSchedule(deps: Deps, args: { patch: SchedulePatch; actor: Actor }): Promise<ScheduleView>;
@@ -250,8 +271,11 @@ export interface Ops {
     args: { markdown: string; slug: string; category: RecipeTyp; stav: 'novinka' | 'overeno'; actor: Actor },
   ): Promise<ProposeRecipeResult>;
   setRecipeStatus(deps: Deps, args: { slug: string; stav: RecipeStav; actor: Actor }): Promise<SetRecipeStatusResult>;
-  /** slug null = nothing was cooked that day. */
-  recordCookedMeal(deps: Deps, args: { date: string; slug: string | null; actor: Actor }): Promise<CookedCorrection>;
+  /** slug null = nothing was cooked. slot or category pick the meal on a day that has several. */
+  recordCookedMeal(
+    deps: Deps,
+    args: { date: string; slug: string | null; category?: RecipeTyp; slot?: number; actor: Actor },
+  ): Promise<CookedCorrection>;
 }
 
 /** Thrown by operations called at the wrong moment (no plan, invalid day, …). */

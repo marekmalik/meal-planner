@@ -1,4 +1,4 @@
-import { addDays, DAY_CS, dateOfDay, formatDateCs, pragueToUtc, sortDays, weekStartOf } from '../core/week.js';
+import { addDays, DAY_CS, dateOfDay, formatDateCs, joinCs, pragueToUtc, sortDays, weekStartOf } from '../core/week.js';
 import { BILKOVINA, DAYS, NOVINKY_MODES, type Day, type NovinkyMode, type Settings } from '../types.js';
 import { audited } from './audit.js';
 import { targetWeekStart, todayPrague } from './common.js';
@@ -7,11 +7,6 @@ import { OpError, type Actor, type Deps, type SchedulePatch, type ScheduleView }
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NEXT_SEND_WEEKS = 10;
 const NOVINKY_CS: Record<NovinkyMode, string> = { none: 'žádné', sometimes: 'občas', often: 'častěji' };
-
-function joinCs(items: string[]): string {
-  if (items.length <= 1) return items.join('');
-  return `${items.slice(0, -1).join(', ')} a ${items[items.length - 1]}`;
-}
 
 export function formatTime(hour: number, minute: number): string {
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;

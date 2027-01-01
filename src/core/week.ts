@@ -1,4 +1,4 @@
-import { DAYS, type Day, type Settings } from '../types.js';
+import { DAYS, type Day, type Settings, type SlotKey } from '../types.js';
 
 export const TZ = 'Europe/Prague';
 
@@ -70,12 +70,33 @@ export function weekStartOf(date: string): string {
   return addDays(date, -DAYS.indexOf(dayOf(date)));
 }
 
-export function dateOfDay(weekStart: string, day: Day): string {
-  return addDays(weekStart, DAYS.indexOf(day));
+export function dayOfKey(key: SlotKey): Day {
+  return key.slice(0, 3) as Day;
+}
+
+/** Order of the meal within its day, from 1. */
+export function slotOfKey(key: SlotKey): number {
+  return key.length === 3 ? 1 : Number(key.slice(4));
+}
+
+/** Key of a meal inside one plan: the bare day for the first meal of the day. */
+export function slotKey(day: Day, slot: number): SlotKey {
+  return slot === 1 ? day : `${day}-${slot}`;
+}
+
+export function dateOfDay(weekStart: string, key: SlotKey): string {
+  return addDays(weekStart, DAYS.indexOf(dayOfKey(key)));
 }
 
 export function sortDays(days: Day[]): Day[] {
   return DAYS.filter((d) => days.includes(d));
+}
+
+/** Unique keys by day, then by order within the day. */
+export function sortKeys<K extends SlotKey>(keys: readonly K[]): K[] {
+  return [...new Set(keys)].sort(
+    (a, b) => DAYS.indexOf(dayOfKey(a)) - DAYS.indexOf(dayOfKey(b)) || slotOfKey(a) - slotOfKey(b),
+  );
 }
 
 /** Prague offset from UTC in ms at the given instant. */
@@ -93,15 +114,33 @@ export function pragueToUtc(date: string, hour: number, minute = 0, second = 0):
   return new Date(asUtc - secondOffset);
 }
 
+type SendSettings = Pick<Settings, 'sendDay' | 'cookDays'>;
+
+/** False when the email goes out in the week it plans; true when it goes out the week before. */
+export function sendsWeekAhead(s: SendSettings): boolean {
+  return DAYS.indexOf(s.sendDay) >= DAYS.indexOf(sortDays(s.cookDays)[0]!);
+}
+
+/** Day the email about the given week goes out. */
+export function sendDateFor(weekStart: string, s: SendSettings): string {
+  return dateOfDay(sendsWeekAhead(s) ? addDays(weekStart, -7) : weekStart, s.sendDay);
+}
+
 export function isSendDue(
   now: Date,
   s: Pick<Settings, 'sendDay' | 'sendHour' | 'sendMinute' | 'cookDays' | 'pausedUntil'>,
 ): { due: boolean; weekStart: string; reason: string } {
   const today = pragueParts(now);
-  const weekStart = weekStartOf(today.date);
-  const sendDate = dateOfDay(weekStart, s.sendDay);
-  const firstCook = dateOfDay(weekStart, sortDays(s.cookDays)[0]!);
-  if (s.pausedUntil && today.date <= s.pausedUntil) {
+  const ahead = sendsWeekAhead(s);
+  let weekStart = weekStartOf(today.date);
+  let firstCook = dateOfDay(weekStart, sortDays(s.cookDays)[0]!);
+  if (ahead && today.date >= firstCook) {
+    weekStart = addDays(weekStart, 7);
+    firstCook = addDays(firstCook, 7);
+  }
+  const sendDate = sendDateFor(weekStart, s);
+  // Sent a week ahead, the email leaves before the paused week ends, so the planned week decides.
+  if (s.pausedUntil && (ahead ? weekStart : today.date) <= s.pausedUntil) {
     return { due: false, weekStart, reason: `paused until ${s.pausedUntil}` };
   }
   if (today.date < sendDate || (today.date === sendDate && today.hour * 60 + today.minute < s.sendHour * 60 + s.sendMinute)) {
@@ -116,9 +155,8 @@ export function isSendDue(
 export function windowClosed(now: Date, s: Pick<Settings, 'sendDay' | 'sendHour' | 'cookDays'>): boolean {
   const today = pragueParts(now);
   const weekStart = weekStartOf(today.date);
-  const sendDate = dateOfDay(weekStart, s.sendDay);
   const firstCook = dateOfDay(weekStart, sortDays(s.cookDays)[0]!);
-  return today.date >= firstCook && sendDate < firstCook;
+  return today.date >= firstCook && sendDateFor(weekStart, s) < firstCook;
 }
 
 export function linkExpiry(weekStart: string): Date {
@@ -190,4 +228,10 @@ const MONTHS_GEN_CS = [
 export function formatDateCs(date: string): string {
   const { m, d } = parseDate(date);
   return `${d}. ${MONTHS_GEN_CS[m - 1]}`;
+}
+
+/** "a, b a c" */
+export function joinCs(parts: string[]): string {
+  if (parts.length <= 1) return parts.join('');
+  return `${parts.slice(0, -1).join(', ')} a ${parts[parts.length - 1]}`;
 }

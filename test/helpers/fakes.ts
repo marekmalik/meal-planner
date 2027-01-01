@@ -33,6 +33,10 @@ export function defaultSettings(): Settings {
     sendHour: 18,
     sendMinute: 0,
     cookDays: ['thu', 'sat'],
+    meals: null,
+    novinkyDays: ['sat', 'sun'],
+    weekdayMaxMinutes: 45,
+    householdNote: '',
     cooldownDays: 14,
     recipients: ['a@example.com', 'b@example.com'],
     pausedUntil: null,
@@ -129,6 +133,8 @@ export class FakeRepo implements Repo {
     const plan = this.plans.get(planId);
     if (!plan) throw new Error('addPlanItems: plan not found');
     const created: PlanItem[] = items.map((i) => ({
+      category: 'hlavni-jidlo',
+      slot: 1,
       ...i,
       id: randomUUID(),
       planId,
@@ -143,7 +149,7 @@ export class FakeRepo implements Repo {
     if (!plan) throw new Error('replacePlanItem: item not found');
     const old = plan.items.find((i) => i.id === oldItemId)!;
     if (old.replacedBy !== null) throw new Error('already_replaced');
-    const created: PlanItem = { ...item, id: randomUUID(), planId: plan.id, replacedBy: null, createdAt: this.ts() };
+    const created: PlanItem = { category: old.category, slot: old.slot, ...item, id: randomUUID(), planId: plan.id, replacedBy: null, createdAt: this.ts() };
     plan.items.push(created);
     old.replacedBy = created.id;
     return structuredClone(created);
@@ -161,7 +167,7 @@ export class FakeRepo implements Repo {
       if (p.status !== 'sent') continue;
       for (const i of p.items) {
         if (i.replacedBy !== null || i.recipeSlug === null || i.date < sinceDate) continue;
-        out.push({ date: i.date, day: i.day, recipeSlug: i.recipeSlug, bilkovina: i.bilkovina, omacka: i.omacka, stav: i.stav });
+        out.push({ date: i.date, day: i.day, ...(i.category !== 'hlavni-jidlo' ? { category: i.category } : {}), recipeSlug: i.recipeSlug, bilkovina: i.bilkovina, omacka: i.omacka, stav: i.stav });
       }
     }
     return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));

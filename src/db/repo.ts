@@ -2,7 +2,11 @@ import { createClient } from '@supabase/supabase-js';
 import {
   BILKOVINA,
   DAYS,
+  DEFAULT_CATEGORY,
+  DEFAULT_WEEKDAY_MAX_MINUTES,
   NOVINKY_MODES,
+  RECIPE_TYP,
+  WEEKEND,
   type ActionKind,
   type ActionRow,
   type ActionTarget,
@@ -16,7 +20,9 @@ import {
   type Plan,
   type PlanItem,
   type PlanStatus,
+  type PlannedMeal,
   type RecipeStav,
+  type RecipeTyp,
   type Repo,
   type Settings,
 } from '../types.js';
@@ -35,6 +41,11 @@ interface SettingsRow {
   allowed_bilkovina: string[];
   novinky: string;
   next_meals: string[];
+  // Missing until the flexible_meals migration is applied.
+  meals?: unknown;
+  novinky_days?: string[];
+  weekday_max_minutes?: number | null;
+  household_note?: string;
 }
 
 interface PlanRow {
@@ -55,6 +66,9 @@ interface PlanItemRow {
   recipe_title: string | null;
   bilkovina: string | null;
   omacka: string | null;
+  // Missing until the flexible_meals migration is applied.
+  category?: RecipeTyp;
+  slot?: number;
   stav: string | null;
   replaced_by: string | null;
   created_at: string;
@@ -71,8 +85,6 @@ interface ActionDbRow {
 }
 
 const PLAN_COLUMNS = 'id, week_start, status, email_message_id, created_at, updated_at';
-const ITEM_COLUMNS =
-  'id, plan_id, day, date, recipe_slug, recipe_title, bilkovina, omacka, stav, replaced_by, created_at';
 const ACTION_COLUMNS = 'nonce, kind, plan_id, target, created_at, used_at, result';
 
 function fail(operation: string, error: { message: string }): never {
@@ -96,18 +108,31 @@ function sortDays(days: string[]): Day[] {
   return DAYS.filter((d) => days.includes(d));
 }
 
+function mealsFromRow(value: unknown): PlannedMeal[] | null {
+  if (!Array.isArray(value)) return null;
+  const meals = (value as Partial<PlannedMeal>[]).filter(
+    (m): m is PlannedMeal => DAYS.includes(m?.day as Day) && RECIPE_TYP.includes(m?.category as RecipeTyp),
+  );
+  return meals.length > 0 ? meals.map(({ day, category }) => ({ day, category })) : null;
+}
+
 function settingsFromRow(r: SettingsRow): Settings {
+  const meals = mealsFromRow(r.meals);
   return {
     sendDay: r.send_day as Day,
     sendHour: r.send_hour,
     sendMinute: r.send_minute,
-    cookDays: sortDays(r.cook_days),
+    cookDays: sortDays(meals ? meals.map((m) => m.day) : r.cook_days),
+    meals,
     cooldownDays: r.cooldown_days,
     recipients: r.recipients,
     pausedUntil: r.paused_until === null ? null : isoDate(r.paused_until),
     lastAlertAt: isoTsOrNull(r.last_alert_at),
     allowedBilkovina: BILKOVINA.filter((b) => r.allowed_bilkovina.includes(b)),
     novinky: (NOVINKY_MODES as readonly string[]).includes(r.novinky) ? (r.novinky as NovinkyMode) : 'sometimes',
+    novinkyDays: r.novinky_days ? sortDays(r.novinky_days) : [...WEEKEND],
+    weekdayMaxMinutes: r.weekday_max_minutes === undefined ? DEFAULT_WEEKDAY_MAX_MINUTES : r.weekday_max_minutes,
+    householdNote: r.household_note ?? '',
     nextMeals: r.next_meals,
   };
 }
@@ -124,6 +149,10 @@ function settingsToRow(patch: Partial<Settings>): Partial<SettingsRow> {
   if (patch.lastAlertAt !== undefined) row.last_alert_at = patch.lastAlertAt;
   if (patch.allowedBilkovina !== undefined) row.allowed_bilkovina = patch.allowedBilkovina;
   if (patch.novinky !== undefined) row.novinky = patch.novinky;
+  if (patch.meals !== undefined) row.meals = patch.meals;
+  if (patch.novinkyDays !== undefined) row.novinky_days = sortDays(patch.novinkyDays);
+  if (patch.weekdayMaxMinutes !== undefined) row.weekday_max_minutes = patch.weekdayMaxMinutes;
+  if (patch.householdNote !== undefined) row.household_note = patch.householdNote;
   if (patch.nextMeals !== undefined) row.next_meals = patch.nextMeals;
   return row;
 }
@@ -134,6 +163,8 @@ function itemFromRow(r: PlanItemRow): PlanItem {
     planId: r.plan_id,
     day: r.day as Day,
     date: isoDate(r.date),
+    category: r.category ?? DEFAULT_CATEGORY,
+    slot: r.slot ?? 1,
     recipeSlug: r.recipe_slug,
     recipeTitle: r.recipe_title,
     bilkovina: r.bilkovina as Bilkovina | null,
@@ -144,7 +175,12 @@ function itemFromRow(r: PlanItemRow): PlanItem {
   };
 }
 
-function itemToRow(planId: string, item: NewPlanItem) {
+/** The plain first main dish of a day leaves category and slot to the column defaults. */
+function isDefaultMeal(item: NewPlanItem): boolean {
+  return (item.category ?? DEFAULT_CATEGORY) === DEFAULT_CATEGORY && (item.slot ?? 1) === 1;
+}
+
+function itemToRow(planId: string, item: NewPlanItem, withMeal: boolean) {
   return {
     plan_id: planId,
     day: item.day,
@@ -154,6 +190,7 @@ function itemToRow(planId: string, item: NewPlanItem) {
     bilkovina: item.bilkovina,
     omacka: item.omacka,
     stav: item.stav,
+    ...(withMeal ? { category: item.category ?? DEFAULT_CATEGORY, slot: item.slot ?? 1 } : {}),
   };
 }
 
@@ -192,7 +229,7 @@ export function createRepo(opts: { url: string; secretKey: string; encKey: strin
     if (planIds.length === 0) return byPlan;
     const { data, error } = await db
       .from('plan_items')
-      .select(ITEM_COLUMNS)
+      .select('*')
       .in('plan_id', planIds)
       .order('created_at', { ascending: true });
     if (error) fail(operation, error);
@@ -221,6 +258,12 @@ export function createRepo(opts: { url: string; secretKey: string; encKey: strin
     async updateSettings(patch) {
       const row = settingsToRow(patch);
       if (Object.keys(row).length === 0) return this.getSettings();
+      if (row.meals === null) {
+        // Plain cooking days need no meals column, so they can be saved before the migration too.
+        const { data: current, error: readError } = await db.from('settings').select('*').eq('id', 1).maybeSingle();
+        if (readError) fail('updateSettings', readError);
+        if (current && !('meals' in current)) delete row.meals;
+      }
       const { data, error } = await db.from('settings').update(row).eq('id', 1).select('*').maybeSingle();
       if (error) fail('updateSettings', error);
       if (!data) throw new Error('updateSettings: settings row missing');
@@ -254,10 +297,11 @@ export function createRepo(opts: { url: string; secretKey: string; encKey: strin
 
     async addPlanItems(planId, items) {
       if (items.length === 0) return [];
+      const withMeal = !items.every(isDefaultMeal);
       const { data, error } = await db
         .from('plan_items')
-        .insert(items.map((i) => itemToRow(planId, i)))
-        .select(ITEM_COLUMNS);
+        .insert(items.map((i) => itemToRow(planId, i, withMeal)))
+        .select('*');
       if (error) fail('addPlanItems', error);
       return ((data ?? []) as PlanItemRow[]).map(itemFromRow);
     },
@@ -272,7 +316,7 @@ export function createRepo(opts: { url: string; secretKey: string; encKey: strin
       if (!old) throw new Error('replacePlanItem: item not found');
       const { data, error } = await db.rpc('replace_plan_item', {
         p_old: oldItemId,
-        p_new: itemToRow((old as { plan_id: string }).plan_id, item),
+        p_new: itemToRow((old as { plan_id: string }).plan_id, item, !isDefaultMeal(item)),
       });
       if (error) {
         if (error.message.includes('already_replaced')) throw new Error('already_replaced');
@@ -291,7 +335,7 @@ export function createRepo(opts: { url: string; secretKey: string; encKey: strin
     async history(sinceDate) {
       const { data, error } = await db
         .from('plan_items')
-        .select('date, day, recipe_slug, bilkovina, omacka, stav, plans!inner(status)')
+        .select('*, plans!inner(status)')
         .is('replaced_by', null)
         .not('recipe_slug', 'is', null)
         .gte('date', sinceDate)
@@ -302,6 +346,7 @@ export function createRepo(opts: { url: string; secretKey: string; encKey: strin
         (r): HistoryEntry => ({
           date: isoDate(r.date),
           day: r.day as Day,
+          ...(r.category && r.category !== DEFAULT_CATEGORY ? { category: r.category } : {}),
           recipeSlug: r.recipe_slug!,
           bilkovina: r.bilkovina as Bilkovina | null,
           omacka: r.omacka as Omacka | null,
