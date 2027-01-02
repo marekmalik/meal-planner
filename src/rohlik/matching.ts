@@ -57,9 +57,17 @@ const fold = (s: string): string =>
 
 const words = (s: string): string[] => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
 
-/** Same for names made of the same words: "hovězí mleté maso" and "mleté hovězí maso" are one ingredient. */
+/** A word without its Czech ending: "citron" and "citrony", "mrkev" and "mrkve", "rajče" and "rajčata". */
+function baseForm(word: string): string {
+  const cut = word.replace(/(eho|ych|[aeouy]+)$/, '');
+  return (cut.length < 3 ? word : cut)
+    .replace(/cat$/, 'c')
+    .replace(/([^aeiouy])e([kv])$/, '$1$2');
+}
+
+/** Same for names made of the same words in any order and form: "hovězí mleté maso" and "mleté hovězí maso" are one ingredient. */
 export function ingredientKey(query: string): string {
-  return words(query).sort().join(' ');
+  return words(query).map(baseForm).sort().join(' ');
 }
 
 function stem(token: string): string {
@@ -243,16 +251,24 @@ export function rulesSuggestion(
 
 type Entry = { item: NakupItem; recipeSlug: string };
 
+/**
+ * One entry per ingredient and unit, with the amounts added up. An ingredient without an amount is covered by any pack,
+ * so it joins another entry of the same ingredient. A pantry staple never does, or the other recipe's need would not be bought.
+ */
 export function mergeItems(entries: Entry[]): Entry[] {
   const out: Entry[] = [];
   const byKey = new Map<string, Entry>();
   for (const e of entries) {
+    const name = ingredientKey(e.item.dotaz);
+    const key = `${name}\u0000${e.item.jednotka}`;
+    const sameBought = (o: Entry): boolean => !e.item.spiz && !o.item.spiz && ingredientKey(o.item.dotaz) === name;
     if (e.item.jednotka === null) {
-      out.push({ item: { ...e.item }, recipeSlug: e.recipeSlug });
+      const other = out.find(sameBought);
+      if (other) join(other, e);
+      else out.push({ item: { ...e.item }, recipeSlug: e.recipeSlug });
       continue;
     }
-    const key = `${ingredientKey(e.item.dotaz)}\u0000${e.item.jednotka}`;
-    const existing = byKey.get(key);
+    const existing = byKey.get(key) ?? out.find((o) => o.item.jednotka === null && sameBought(o));
     if (!existing) {
       const copy = { item: { ...e.item }, recipeSlug: e.recipeSlug };
       byKey.set(key, copy);
@@ -262,11 +278,17 @@ export function mergeItems(entries: Entry[]): Entry[] {
     const a = existing.item.mnozstvi;
     const b = e.item.mnozstvi;
     existing.item.mnozstvi = a === null && b === null ? null : (a ?? 0) + (b ?? 0);
-    existing.item.bio = existing.item.bio && e.item.bio;
-    existing.item.spiz = existing.item.spiz || e.item.spiz;
-    existing.recipeSlug = `${existing.recipeSlug}+${e.recipeSlug}`;
+    existing.item.jednotka = e.item.jednotka;
+    byKey.set(key, existing);
+    join(existing, e);
   }
   return out;
+}
+
+function join(into: Entry, e: Entry): void {
+  into.item.bio = into.item.bio && e.item.bio;
+  into.item.spiz = into.item.spiz || e.item.spiz;
+  into.recipeSlug = `${into.recipeSlug}+${e.recipeSlug}`;
 }
 
 function emptyLine(e: Entry, status: CartLine['status']): CartLine {
