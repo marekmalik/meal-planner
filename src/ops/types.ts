@@ -2,7 +2,7 @@
 import type { CategoryPatch, FrontmatterPatch, MarkdownPatch, RecipeRevision } from '../recipes/revise.js';
 import type {
   ActionTarget, Bilkovina, CartResult, Day, Mailer, Plan, PlanItem, PlannedMeal, Recipe, RecipeIssue, RecipeSource,
-  MealChooser, NovinkyMode, PickCandidate, ProductPicker, RohlikCart, RecipeStav, RecipeTyp, Repo, RohlikClient, Settings, SlotKey,
+  MealChooser, NovinkyMode, PantryJudge, PickCandidate, ProductPicker, RohlikCart, RecipeStav, RecipeTyp, Repo, RohlikClient, Settings, SlotKey,
 } from '../types.js';
 
 export interface AppConfig {
@@ -26,6 +26,8 @@ export interface Deps {
   picker?: ProductPicker;
   /** Optional AI chooser among rule-valid week variants; without it (or when it fails) the rules decide. */
   mealChooser?: MealChooser;
+  /** Optional AI judge of what stays at home after cooking; without it the email offers nothing for the pantry. */
+  pantryJudge?: PantryJudge;
   config: AppConfig;
   now: () => Date;
   /** Rotation seed; random in production, fixed in tests. */

@@ -13,6 +13,7 @@ import {
   type ActionTarget,
   type AuditEntry,
   type Bilkovina,
+  type BoughtItem,
   type Day,
   type HistoryEntry,
   type NewPlanItem,
@@ -54,6 +55,28 @@ interface SettingsRow {
   novinky_days?: string[];
   weekday_max_minutes?: number | null;
   household_note?: string;
+}
+
+interface BoughtRow {
+  query: string;
+  product_id: number | string;
+  product_name: string;
+  bought_at: string;
+  keeps: boolean | null;
+  offers: number;
+  in_pantry_at: string | null;
+}
+
+function boughtFromRow(row: BoughtRow): BoughtItem {
+  return {
+    query: row.query,
+    productId: Number(row.product_id),
+    productName: row.product_name,
+    boughtAt: row.bought_at,
+    keeps: row.keeps,
+    offers: row.offers,
+    inPantryAt: row.in_pantry_at,
+  };
 }
 
 interface PlanRow {
@@ -459,6 +482,33 @@ export function createRepo(opts: { url: string; secretKey: string; encKey: strin
         .from('product_prefs')
         .upsert({ query, product_id: productId, product_name: productName, updated_at: now() });
       if (error) fail('setProductPref', error);
+    },
+
+    async recordBought(items) {
+      if (items.length === 0) return;
+      const bought_at = now();
+      const rows = [...new Map(items.map((i) => [i.query, i])).values()].map((i) => ({
+        query: i.query, product_id: i.productId, product_name: i.productName, bought_at, offers: 0, in_pantry_at: null,
+      }));
+      const { error } = await db.from('bought_items').upsert(rows);
+      if (error) fail('recordBought', error);
+    },
+
+    async listBought() {
+      const { data, error } = await db.from('bought_items').select('*').order('bought_at', { ascending: false });
+      if (error) fail('listBought', error);
+      return ((data ?? []) as BoughtRow[]).map(boughtFromRow);
+    },
+
+    async updateBought(query, patch) {
+      const row: Partial<BoughtRow> = {
+        ...(patch.keeps !== undefined ? { keeps: patch.keeps } : {}),
+        ...(patch.offers !== undefined ? { offers: patch.offers } : {}),
+        ...(patch.inPantryAt !== undefined ? { in_pantry_at: patch.inPantryAt } : {}),
+      };
+      if (Object.keys(row).length === 0) return;
+      const { error } = await db.from('bought_items').update(row).eq('query', query);
+      if (error) fail('updateBought', error);
     },
 
     async getSecret(name) {

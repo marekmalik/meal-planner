@@ -6,6 +6,7 @@ import type {
   ActionRow,
   AuditEntry,
   Bilkovina,
+  BoughtItem,
   HistoryEntry,
   MailMessage,
   Mailer,
@@ -56,6 +57,7 @@ export class FakeRepo implements Repo {
   plans = new Map<string, Plan>();
   actions = new Map<string, ActionRow>();
   prefs = new Map<string, { productId: number; productName: string }>();
+  bought = new Map<string, BoughtItem>();
   secrets = new Map<string, { value: string; version: number }>();
   audits: AuditEntry[] = [];
   heartbeats: string[] = [];
@@ -215,6 +217,18 @@ export class FakeRepo implements Repo {
   async setProductPref(query: string, productId: number, productName: string) {
     this.prefs.set(query, { productId, productName });
   }
+  async recordBought(items: Parameters<Repo['recordBought']>[0]) {
+    for (const i of items) {
+      this.bought.set(i.query, { ...i, boughtAt: this.ts(), keeps: this.bought.get(i.query)?.keeps ?? null, offers: 0, inPantryAt: null });
+    }
+  }
+  async listBought() {
+    return structuredClone([...this.bought.values()]).sort((a, b) => b.boughtAt.localeCompare(a.boughtAt));
+  }
+  async updateBought(query: string, patch: Parameters<Repo['updateBought']>[1]) {
+    const item = this.bought.get(query);
+    if (item) Object.assign(item, patch);
+  }
   async getSecret(name: string) {
     return this.secrets.get(name) ?? null;
   }
@@ -283,7 +297,12 @@ export function samplePool(): Recipe[] {
 }
 
 export class FakeRecipes implements RecipeSource {
+  /** The raw `_spiz.md`; null = the household has no list. */
+  pantryList: string | null = null;
   constructor(public recipes: Recipe[] = samplePool()) {}
+  async pantry() {
+    return this.pantryList;
+  }
   async list() {
     return structuredClone(this.recipes);
   }
