@@ -1,0 +1,76 @@
+# Keeps one issue open while a release is due, so finished changes are not forgotten.
+#
+# Work collects on `develop` and reaches the released branch only when the owner asks for a release.
+# Twice a week this checks out `develop`, asks the release state whether a release is due, and keeps
+# a single issue titled "A release is ready" true: opened and assigned to the repository owner when
+# one is due, rewritten with a comment when the list of waiting changes moves, closed when nothing is
+# due any more. It never releases anything: no version, tag, branch or file is touched.
+#
+# Scheduled workflows run only from the default branch, so this file must exist there. `develop` is
+# the branch it checks out, whichever branch the file itself was started from.
+#
+# Written by setup-release-workflow, next to the scripts it runs. The token reads the repository and
+# writes issues, nothing else. It is in the environment of the last step, so a step added later needs
+# the same care: a `run:` step that fetches and executes something reaches as far as an action would.
+name: release-reminder
+
+on:
+  schedule:
+    - cron: '30 6 * * 1,4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  remind:
+    if: ${{ vars.BUDGET_TIER != 'frozen' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The whole history and every tag: the release state measures from the last tag and reads when
+      # each waiting change landed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: develop
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: Open, update or close the release issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: 'A release is ready'
+        run: |
+          set -euo pipefail
+
+          answer=$(node .claude/ai-development/vendor/release-workflow/rw-reminder.mjs --body body.md)
+
+          num=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title \
+            --jq "map(select(.title == \"$TITLE\"))[0].number // empty")
+
+          if [ "$answer" != "due" ]; then
+            if [ -n "$num" ]; then
+              gh issue comment "$num" --repo "$GITHUB_REPOSITORY" --body "Nothing is due any more: the changes were released, or new work has landed since. Closing."
+              gh issue close "$num" --repo "$GITHUB_REPOSITORY"
+            fi
+            echo "No release is due."
+            exit 0
+          fi
+
+          if [ -z "$num" ]; then
+            owner="${GITHUB_REPOSITORY%%/*}"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file body.md --assignee "$owner" \
+              || gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file body.md
+            exit 0
+          fi
+
+          # A comment only when the list changed, so a release that waits does not notify every run.
+          gh issue view "$num" --repo "$GITHUB_REPOSITORY" --json body --jq .body > old.md
+          if [ "$(tr -d '\r' < old.md)" != "$(cat body.md)" ]; then
+            gh issue edit "$num" --repo "$GITHUB_REPOSITORY" --body-file body.md
+            gh issue comment "$num" --repo "$GITHUB_REPOSITORY" --body "The list of waiting changes was updated."
+          fi

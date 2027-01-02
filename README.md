@@ -68,7 +68,7 @@ Create the Vercel project first, so that you know the address of the app. It is 
 ### 3. Database and deployment
 
 1. Install the packages with `npm ci` and run the tests with `npm run check`.
-2. Link your Supabase project with `supabase link` and apply the migrations with `supabase db push`.
+2. Link your Supabase project with `supabase link` and apply the migrations with `supabase db push --remote`. This needs Supabase CLI 3, where the command without `--remote` changes only a local database.
 3. Set the variables below in Vercel for Production. `scripts/set-secret.sh NAME` stores one without showing it, both in Vercel and in `.env.local`.
 4. Deploy to Vercel.
 
@@ -165,6 +165,7 @@ Claude can also change a recipe's status, or review all recipes and propose fixe
 
 ## Development
 
+- `main` is the latest released version, so a clone or a deployment from it never gets unannounced changes. Finished work collects on `develop`. Open pull requests against `develop`.
 - `npm run check` checks the types and runs the tests. The tests use no live accounts.
 - `npm run mp -- --help` lists the command line tools.
 - [CHANGELOG.md](CHANGELOG.md) says what changed in each version. A change that people notice comes with a short note in `.changes`, and a release collects the notes.

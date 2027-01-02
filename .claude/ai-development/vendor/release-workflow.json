@@ -1,0 +1,74 @@
+{
+  "plugin": "release-workflow",
+  "version": "0.10.0",
+  "sets": [
+    {
+      "name": "release-reminder",
+      "refresh": "setup-release-workflow",
+      "digest": "sha256:4813ac76ccca5d469cf99d973523d84e1b7db4c6e3fe26fb8e15a3b1de3255f1",
+      "version": "0.10.0",
+      "files": [
+        {
+          "src": "scripts/rw-reminder.mjs",
+          "root": "vendor",
+          "dest": "rw-reminder.mjs",
+          "sha256": "166318234e212d90069fb093c545e6686ded84f40b0b03aae9ecd6dbbcea753e"
+        },
+        {
+          "src": "scripts/lib/config.mjs",
+          "root": "vendor",
+          "dest": "lib/config.mjs",
+          "sha256": "8899b55de702343f026cccb8cf37c061e776e1bc401cb5b603dcd5abdd7a60e9"
+        },
+        {
+          "src": "scripts/lib/fragments.mjs",
+          "root": "vendor",
+          "dest": "lib/fragments.mjs",
+          "sha256": "5f359c4c62982e9cf5d562124f082ffdf460728c11964bcbe0bdb0ad08109298"
+        },
+        {
+          "src": "scripts/lib/git.mjs",
+          "root": "vendor",
+          "dest": "lib/git.mjs",
+          "sha256": "8b082490c338a54dfe00a92d47813a925cce3a17a855d007164007e75b304adc"
+        },
+        {
+          "src": "scripts/lib/glob.mjs",
+          "root": "vendor",
+          "dest": "lib/glob.mjs",
+          "sha256": "0cd30e14f2f6e4c392e49b7f73d6e4dcb7fea928d0fc8f5705da179c86e9d249"
+        },
+        {
+          "src": "scripts/lib/hook-io.mjs",
+          "root": "vendor",
+          "dest": "lib/hook-io.mjs",
+          "sha256": "3330364c9897b2ea8b0312b0d9688d9c3471a5620d48ed2dc0db353cbf46ff66"
+        },
+        {
+          "src": "scripts/lib/json-pointer.mjs",
+          "root": "vendor",
+          "dest": "lib/json-pointer.mjs",
+          "sha256": "494a092de2cf29c3ddd3d08f13a93cfa14554f4429f2bda3e0deedd3c88b1cff"
+        },
+        {
+          "src": "scripts/lib/release-state.mjs",
+          "root": "vendor",
+          "dest": "lib/release-state.mjs",
+          "sha256": "50db33be554007f36f8632175d0d96708984bebc2a45924a6e689cf32f7ab258"
+        },
+        {
+          "src": "scripts/lib/semver.mjs",
+          "root": "vendor",
+          "dest": "lib/semver.mjs",
+          "sha256": "f4adf09688edbf04900725ee7844a5e4da880809b135349ed6df23a43c81232c"
+        },
+        {
+          "src": "scripts/lib/version.mjs",
+          "root": "vendor",
+          "dest": "lib/version.mjs",
+          "sha256": "c14c90ee497b4ed2bf0fa21cf864a0054ff96bd404a29b1660e200a21cc75f27"
+        }
+      ]
+    }
+  ]
+}
