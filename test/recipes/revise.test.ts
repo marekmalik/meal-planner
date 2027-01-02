@@ -275,7 +275,7 @@ describe('planRevision images', () => {
 
 describe('category patch', () => {
   it('moves a root recipe without frontmatter into its category folder and adds the frontmatter', () => {
-    const body = '# Kuře na paprice\n\n### Ingredience\n\n- **500 g kuřecích stehen**\n\n### Příprava před vařením\n\nPřipravte si vše.\n\n- [ ] Nakrájejte maso.\n\n### Postup\n\n1. Opečte maso.\n\n![[Pasted image 7.png]]\n';
+    const body = '# Kuře na paprice\n\n### Ingredience\n\n- **500 g kuřecích stehen**\n\n### Příprava před vařením\n\n- [ ] Nakrájejte maso.\n\n### Postup\n\n1. Opečte maso.\n\n![[Pasted image 7.png]]\n';
     const plan = planRevision({
       recipesDir: 'recepty',
       recipes: [{ path: 'recepty/kure-na-paprice.md', raw: body }],

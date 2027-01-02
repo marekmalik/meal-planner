@@ -66,8 +66,6 @@ Kuřecí plátky ve smetanové omáčce s česnekem a parmazánem. Hodí se k ni
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Rozkrojit prsa na plátky
 - [ ]  Nasekat česnek a petrželku
 - [ ]  Nastrouhat parmazán

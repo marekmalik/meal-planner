@@ -50,8 +50,6 @@ Těstoviny v jemné rajčatové omáčce se smetanou. Hotové jsou za chvíli.
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Nakrájet cibuli
 - [ ]  Prolisovat česnek
 - [ ]  Nastrouhat parmezán

@@ -21,8 +21,6 @@ Krémové kuře se smetanou, podávejte s rýží.
 
 ### Příprava před vařením
 
-Připravte si vše předem.
-
 - [ ] Nakrájejte **500 g kuřecích prsou**
 - [x] Odměřte **300 ml smetany**
 

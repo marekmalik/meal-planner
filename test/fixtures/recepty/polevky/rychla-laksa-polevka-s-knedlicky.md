@@ -59,8 +59,6 @@ Na servírování:
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Nasekat česnek a zázvor
 - [ ]  Rozkrojit pak choi
 - [ ]  Připravit suroviny na ozdobu

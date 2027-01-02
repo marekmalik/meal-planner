@@ -10,7 +10,7 @@ import type { Recipe } from '../../src/types.js';
 
 const actor: Actor = { kind: 'mcp', id: 'octocat' };
 const OK =
-  '---\nstav: overeno\nporce: 2\n---\n# Čaj\n\n### Ingredience\n\n- **1 l vody**\n\n### Příprava před vařením\n\nPřipravte si vše.\n\n- [ ] Ohřejte vodu.\n\n### Postup\n\n1. Uvařte čaj.\n';
+  '---\nstav: overeno\nporce: 2\n---\n# Čaj\n\n### Ingredience\n\n- **1 l vody**\n\n### Příprava před vařením\n\n- [ ] Ohřejte vodu.\n\n### Postup\n\n1. Uvařte čaj.\n';
 const DRIFTED = OK.replace('stav: overeno', 'typ: napoj\nstav: overeno').replace('1. Uvařte čaj.\n', '1. Uvařte čaj.\n\n![[Pasted image 1.png]]\n');
 
 function deps(): Deps {

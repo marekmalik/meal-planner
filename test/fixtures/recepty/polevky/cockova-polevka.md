@@ -29,8 +29,6 @@ nakup_hash: c6ed48cc092c4f5e41282dd2c971ff8f61583a74
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Propláchnout čočku
 - [ ]  Nakrájet cibuli
 

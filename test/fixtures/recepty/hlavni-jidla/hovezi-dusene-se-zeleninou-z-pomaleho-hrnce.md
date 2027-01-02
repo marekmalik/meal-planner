@@ -62,8 +62,6 @@ Hovězí s kořenovou zeleninou a bramborami z pomalého hrnce. Jedna várka vys
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Nakrájet maso na kostky
 - [ ]  Nakrájet zeleninu a brambory
 - [ ]  Připravit vývar

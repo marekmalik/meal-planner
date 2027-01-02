@@ -57,8 +57,6 @@ Krkovice dušená s cibulí a bylinkami, dokud úplně nezměkne. Podává se s 
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Osolit, opepřit a potřít maso hořčicí
 - [ ]  Nakrájet cibuli
 

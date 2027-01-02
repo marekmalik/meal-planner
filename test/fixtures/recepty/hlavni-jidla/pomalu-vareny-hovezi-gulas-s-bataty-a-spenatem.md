@@ -63,8 +63,6 @@ _Příloha: křupavý chleba s máslem, bramborová kaše nebo rýže_
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Nakrájet maso a batáty
 - [ ]  Nasekat cibuli, česnek a švestky
 - [ ]  Rozmíchat škrob ve studené vodě

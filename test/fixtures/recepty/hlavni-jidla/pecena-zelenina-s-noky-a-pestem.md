@@ -49,8 +49,6 @@ Zelenina a noky upečené na jednom plechu. Nakonec se promíchají s pestem.
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Předehřát troubu
 - [ ]  Nakrájet zeleninu
 
