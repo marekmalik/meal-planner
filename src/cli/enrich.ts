@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { createAnthropicLlm, enrichRecipe, needsEnrich } from '../recipes/enrich.js';
+import { parsePantry } from '../recipes/pantry.js';
 import { LocalRecipeSource } from '../recipes/local.js';
 
 interface EnrichOptions {
@@ -29,7 +30,9 @@ export function registerEnrich(program: Command): void {
       const apiKey = process.env.ANTHROPIC_API_KEY;
       if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set');
 
-      const files = await new LocalRecipeSource(dir).files();
+      const source = new LocalRecipeSource(dir);
+      const files = await source.files();
+      const pantry = parsePantry((await source.pantry()) ?? '');
       let targets: { path: string; raw: string }[];
       if (opts.all) {
         targets = files.filter((f) => opts.force || needsEnrich(f.raw, f.path));
@@ -47,7 +50,7 @@ export function registerEnrich(program: Command): void {
         const slug = slugOf(target.path);
         // Repo paths start with the folder name; the rest is relative to dir.
         const file = join(dir, ...target.path.split('/').slice(1));
-        const result = await enrichRecipe(target.raw, target.path, llm, { force: opts.force ?? false });
+        const result = await enrichRecipe(target.raw, target.path, llm, { force: opts.force ?? false, pantry });
         if (result.changed) {
           console.log(`✓ ${slug}`);
           for (const change of result.changes) console.log(`   ${change}`);

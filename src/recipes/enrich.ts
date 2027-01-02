@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { stringify as stringifyYaml } from 'yaml';
 import { parseNakup } from './nakup.js';
+import { applyPantry } from './pantry.js';
 import { categoryFromPath, ingredientsHash, parseRecipe, splitFrontmatter } from './parse.js';
 import { BILKOVINA, CATEGORY_DIR, CATEGORY_FIELDS, OMACKA, PRIPRAVA, RECIPE_STAV } from '../types.js';
 import type { RecipeTyp } from '../types.js';
@@ -118,7 +119,8 @@ const FIELD_HELP: Record<string, string> = {
 const NAKUP_RULES = [
   'nakup rules: one string per ingredient to buy, in the format "<Rohlík search query> | <amount> | <flags>".',
   '- The query is 1–3 Czech words a shopper would type on rohlik.cz, without amounts (e.g. "kuřecí prsa", "smetana ke šlehání", "pepř mletý", "sůl jemná").',
-  '- The amount is the total the recipe uses in g, ml or ks; omit it when the amount is only symbolic (pinch, spoon, to taste).',
+  '- The amount is the total the recipe uses in g, ml or ks; omit it when the amount is only symbolic (pinch, spoon, handful, slice, to taste).',
+  '- A whole piece named without a number, e.g. "citron" or "cibule", is one piece: "citron | 1 ks".',
   '- Flag "spiz" for pantry staples: salt, pepper, cooking oil, sugar, flour, common dried spices, vinegar.',
   '- Flag "nebio" where BIO makes no sense (seafood, pasta, rice, spices, canned goods).',
   '- Leave out water entirely.',
@@ -179,7 +181,7 @@ export async function enrichRecipe(
   raw: string,
   path: string,
   llm: EnrichLlm,
-  opts: { force?: boolean } = {},
+  opts: { force?: boolean; pantry?: string[] } = {},
 ): Promise<EnrichResult> {
   const typ = categoryFromPath(path);
   if (typ === null) throw new Error(`Cannot enrich a recipe outside a category folder: ${path}`);
@@ -256,6 +258,7 @@ export async function enrichRecipe(
       }
       next.nakup = kept;
     }
+    if (Array.isArray(next.nakup)) next.nakup = applyPantry(next.nakup, opts.pantry ?? []);
     const nakup = next.nakup;
     if (Array.isArray(nakup) && nakup.length > 0) next.nakup_hash = bodyHash;
     else delete next.nakup_hash;

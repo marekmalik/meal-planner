@@ -135,6 +135,8 @@ Without Claude you can change the same settings from the command line, for examp
 
 Give Claude a link, a photo or a text and ask it to add the recipe. It rewrites the recipe in Czech in the required format, checks it and opens a pull request in the recipe repository. Merge it and the recipe can be planned.
 
+Keep what you always have at home in one list, `_spiz.md` in the recipe folder, with one ingredient per list item. A new recipe is marked by it, so those ingredients do not go to the cart. Edit the file, or tell Claude "add honey to the pantry". The app does not rewrite recipes that already exist. Without the list, each recipe marks its own staples.
+
 Claude can also change a recipe's status, or review all recipes and propose fixes. These come as pull requests too.
 
 ## Variables

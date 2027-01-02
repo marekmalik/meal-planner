@@ -247,6 +247,24 @@ export interface ProposeRecipeResult {
   prUrl: string | null;
   branch: string | null;
   path: string | null;
+  /** What the pantry list marked as at home and what will be bought; absent when the household has no list. */
+  pantry?: string[];
+  toBuy?: string[];
+}
+
+export interface PantryView {
+  /** False when the household has no list and every recipe marks its own staples. */
+  exists: boolean;
+  items: string[];
+}
+
+export interface UpdatePantryResult {
+  added: string[];
+  removed: string[];
+  /** Asked for, but already on the list or not there to remove. */
+  unchanged: string[];
+  /** Null when nothing changed. */
+  prUrl: string | null;
 }
 
 /** Operation signatures. Each operation is a standalone exported function of the same name in src/ops/. */
@@ -278,6 +296,8 @@ export interface Ops {
     deps: Deps,
     args: { markdown: string; slug: string; category: RecipeTyp; stav: 'novinka' | 'overeno'; actor: Actor },
   ): Promise<ProposeRecipeResult>;
+  getPantry(deps: Deps): Promise<PantryView>;
+  updatePantry(deps: Deps, args: { add?: string[]; remove?: string[]; actor: Actor }): Promise<UpdatePantryResult>;
   setRecipeStatus(deps: Deps, args: { slug: string; stav: RecipeStav; actor: Actor }): Promise<SetRecipeStatusResult>;
   /** slug null = nothing was cooked. slot or category pick the meal on a day that has several. */
   recordCookedMeal(

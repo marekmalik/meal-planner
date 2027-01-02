@@ -2,6 +2,7 @@ import { addProducts, addToCart, cartCandidates, getRohlikCart } from './cart.js
 import { recordCookedMeal } from './cooked.js';
 import { getHistory } from './history.js';
 import { setNextMeals } from './nextMeals.js';
+import { getPantry, updatePantry } from './pantry.js';
 import { getWeekPlan, previewPlan, sendWeek } from './plan.js';
 import { proposeRecipe } from './proposeRecipe.js';
 import { setRecipeStatus } from './recipeStatus.js';
@@ -19,6 +20,7 @@ export {
   cartCandidates,
   checkRecipes,
   getHistory,
+  getPantry,
   getRecipe,
   getRohlikCart,
   getSchedule,
@@ -38,6 +40,7 @@ export {
   fixRecipes,
   recordCookedMeal,
   startRohlikLogin,
+  updatePantry,
   finishRohlikLogin,
 };
 
@@ -56,6 +59,7 @@ const _ops: Ops = {
   getRohlikCart,
   resume,
   getHistory,
+  getPantry,
   listRecipes,
   getRecipe,
   checkRecipes,
@@ -64,6 +68,7 @@ const _ops: Ops = {
   reviewRecipes,
   fixRecipes,
   recordCookedMeal,
+  updatePantry,
 };
 
 export const ops = _ops;

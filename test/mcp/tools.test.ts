@@ -23,6 +23,8 @@ vi.mock('../../src/ops/index.js', () => ({
   checkRecipes: vi.fn(),
   proposeRecipe: vi.fn(),
   setRecipeStatus: vi.fn(),
+  getPantry: vi.fn(),
+  updatePantry: vi.fn(),
   reviewRecipes: vi.fn(),
   fixRecipes: vi.fn(),
   recordCookedMeal: vi.fn(),
@@ -76,7 +78,7 @@ afterEach(async () => {
 });
 
 describe('MCP tools', () => {
-  it('lists exactly the 24 tools with the right readOnlyHint', async () => {
+  it('lists exactly the 26 tools with the right readOnlyHint', async () => {
     const { tools } = await client.listTools();
     const hints = Object.fromEntries(tools.map((t) => [t.name, t.annotations?.readOnlyHint === true]));
     expect(hints).toEqual({
@@ -89,6 +91,7 @@ describe('MCP tools', () => {
       review_recipes: true,
       fix_recipes: false,
       get_recipe_style: true,
+      get_pantry: true,
       get_cart_candidates: true,
       get_rohlik_cart: true,
       reroll_day: false,
@@ -102,6 +105,7 @@ describe('MCP tools', () => {
       resume_emails: false,
       propose_recipe: false,
       set_recipe_status: false,
+      update_pantry: false,
       reconnect_rohlik: false,
       finish_rohlik_login: false,
     });
@@ -374,6 +378,23 @@ describe('MCP tools', () => {
       actor: { kind: 'mcp', id: 'marek' },
     });
     expect(textOf(result)).toBe('Pull request opened: https://pr/3. Changed 1 recipes; still with issues: none.');
+  });
+
+  it('get_pantry and update_pantry show the list and the pull request', async () => {
+    vi.mocked(ops.getPantry).mockResolvedValueOnce({ exists: true, items: ['sůl', 'med'] }).mockResolvedValueOnce({ exists: false, items: [] });
+    expect(textOf(await client.callTool({ name: 'get_pantry', arguments: {} }))).toBe('Pantry (2): sůl, med');
+    expect(textOf(await client.callTool({ name: 'get_pantry', arguments: {} }))).toContain('no pantry list');
+
+    vi.mocked(ops.updatePantry).mockResolvedValue({ added: ['rýže'], removed: ['česnek'], unchanged: ['med'], prUrl: 'https://pr/2' });
+    const result = await client.callTool({ name: 'update_pantry', arguments: { add: ['rýže', 'med'], remove: ['česnek'] } });
+    expect(ops.updatePantry).toHaveBeenCalledWith(deps, { add: ['rýže', 'med'], remove: ['česnek'], actor: { kind: 'mcp', id: 'marek' } });
+    expect(textOf(result)).toBe('Pull request opened: https://pr/2. The list applies after merging.\nAdded: rýže.\nRemoved: česnek.\nAlready so: med.');
+  });
+
+  it('propose_recipe says what is from the pantry and what will be bought', async () => {
+    vi.mocked(ops.proposeRecipe).mockResolvedValue({ ok: true, issues: [], prUrl: 'https://pr/3', branch: 'b', path: 'p', pantry: ['sůl'], toBuy: ['citron'] });
+    const result = await client.callTool({ name: 'propose_recipe', arguments: { slug: 'a', markdown: 'x', category: 'salat', stav: 'novinka' } });
+    expect(textOf(result)).toBe('Pull request opened: https://pr/3\nFrom the pantry, not bought: sůl.\nTo buy: citron.');
   });
 
   it('set_recipe_status passes the slug and status and reports the pull request', async () => {

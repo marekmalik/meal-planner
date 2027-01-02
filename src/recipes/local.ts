@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { isRecipeFile, parseRecipe } from './parse.js';
+import { isRecipeFile, PANTRY_NOTE, parseRecipe } from './parse.js';
 import { CATEGORY_DIR, RECIPE_TYP } from '../types.js';
 import type { Recipe, RecipeSource } from '../types.js';
 
@@ -52,5 +52,14 @@ export class LocalRecipeSource implements RecipeSource {
     const match = located.find(({ path }) => path.endsWith(`/${slug}.md`));
     if (!match) return null;
     return parseRecipe(match.path, await readFile(match.file, 'utf8')).recipe;
+  }
+
+  async pantry(): Promise<string | null> {
+    try {
+      return await readFile(join(this.dir, PANTRY_NOTE), 'utf8');
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw e;
+    }
   }
 }
