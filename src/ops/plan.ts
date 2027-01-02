@@ -1,4 +1,4 @@
-import { nextBatch, plannedDays, type EmailBatch } from '../core/batch.js';
+import { isBeingSent, nextBatch, plannedDays, type EmailBatch } from '../core/batch.js';
 import type { RotationResult } from '../core/rotation.js';
 import { addDays, dateOfDay, joinCs, sortDays } from '../core/week.js';
 import {
@@ -226,8 +226,15 @@ export async function sendWeek(
   try {
     const candidates = await deps.recipes.list();
     const settings = await deps.repo.getSettings();
+    const others = (await deps.repo.getPlansByWeek(weekStart)).filter((p) => p.id !== plan.id);
+    // Parts of a week are claimed separately, so another run may have taken the same days since they were read.
+    const taken = plannedDays(others);
+    if (others.some((p) => isBeingSent(p, deps.now())) || (days ?? settings.cookDays).some((d) => taken.has(d))) {
+      await deps.repo.setPlanStatus(plan.id, 'failed'); // a failed plan can be claimed again by the next run
+      return { kind: 'busy', weekStart };
+    }
     const history = await deps.repo.history(addDays(weekStart, -120));
-    const earlier = opts.batch ? (await deps.repo.getPlansByWeek(weekStart)).filter((p) => p.id !== plan.id) : parts;
+    const earlier = opts.batch ? others : parts;
     const { items, log, rest, skipped, unfilled } = await planWeek(deps, {
       settings, candidates, history, weekStart, queue: settings.nextMeals, seed: deps.seed(), days, plans: earlier,
     });

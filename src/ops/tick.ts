@@ -1,4 +1,4 @@
-import { isBatchDue, nextBatch } from '../core/batch.js';
+import { isBatchDue, isBeingSent, nextBatch } from '../core/batch.js';
 import { isSendDue, sendsWeekAhead, weekStartOf, windowClosed } from '../core/week.js';
 import { connectUrl } from '../links/connectToken.js';
 import { RohlikReauthRequired, ensureFresh } from '../rohlik/auth.js';
@@ -7,8 +7,6 @@ import { targetWeekStart, todayPrague, upcomingPlans } from './common.js';
 import { sendWeek } from './plan.js';
 import type { Settings } from '../types.js';
 import type { Deps, TickOutcome } from './types.js';
-
-const CLAIM_TIMEOUT_MS = 15 * 60_000;
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -20,10 +18,7 @@ async function tickBatch(deps: Deps, settings: Settings, force: boolean): Promis
   const batch = nextBatch(settings, todayPrague(deps), plans);
   if (!batch) return { kind: 'not_due', reason: 'no meal without a plan' };
   // A plan being sent right now has no days yet, so they could be planned twice.
-  const sending = plans.some(
-    (p) => p.weekStart === batch.weekStart && p.status === 'sending' && deps.now().getTime() - Date.parse(p.updatedAt) < CLAIM_TIMEOUT_MS,
-  );
-  if (sending) return { kind: 'busy', weekStart: batch.weekStart };
+  if (plans.some((p) => p.weekStart === batch.weekStart && isBeingSent(p, deps.now()))) return { kind: 'busy', weekStart: batch.weekStart };
   if (!force && !isBatchDue(deps.now(), settings, batch)) return { kind: 'not_due', reason: 'not yet time' };
   return sendWeek(deps, batch.weekStart, { force: false, batch });
 }

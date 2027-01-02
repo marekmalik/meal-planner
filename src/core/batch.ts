@@ -7,6 +7,13 @@ export const DEFAULT_SEND_DAYS_BEFORE = 3;
 
 const MAX_WEEKS = 11;
 
+const CLAIM_TIMEOUT_MS = 15 * 60_000;
+
+/** A claim older than the timeout belongs to a run that died; `claimPlan` takes it over. */
+export function isBeingSent(plan: Plan, now: Date): boolean {
+  return plan.status === 'sending' && now.getTime() - Date.parse(plan.updatedAt) < CLAIM_TIMEOUT_MS;
+}
+
 export interface EmailBatch {
   /** Monday of the week the days belong to; a batch never crosses into the next week. */
   weekStart: string;

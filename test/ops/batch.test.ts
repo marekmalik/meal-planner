@@ -99,6 +99,30 @@ describe('a few meals at a time', () => {
     expect(sentParts(env)).toEqual([`${WEEK} tue+wed`]);
   });
 
+  it.each(['sending', 'sent'] as const)('steps back when another run has the same days %s, and sends them once', async (status) => {
+    for (const mealsPerEmail of [2, null]) {
+      const env = setup('2026-10-30T18:00:00Z', { mealsPerEmail });
+      env.repo.settings.pausedUntil = '2026-11-01';
+      const claim = env.repo.claimPlan.bind(env.repo);
+      env.repo.claimPlan = async (weekStart, part) => {
+        env.repo.claimPlan = claim;
+        const other = (await claim(WEEK, 2)).plan; // the other run claims Tuesday after this one read the plans
+        if (status === 'sent') {
+          await env.repo.addPlanItems(other.id, [{ day: 'tue', date: '2026-11-03', recipeSlug: 'main-9', recipeTitle: 'x', bilkovina: null, omacka: null, stav: 'overeno' }]);
+          await env.repo.setPlanStatus(other.id, 'sent', 'other');
+        }
+        return claim(weekStart, part);
+      };
+      expect((await tick(env)).kind).toBe('busy');
+      expect(env.mailer.sent).toHaveLength(0);
+      at(env, '2026-10-30T18:20:00Z');
+      expect((await tick(env)).kind).toBe('sent');
+      const days = [...env.repo.plans.values()].filter((p) => p.status === 'sent').flatMap((p) => p.items.map((i) => i.day));
+      expect(new Set(days).size).toBe(days.length);
+      expect(env.mailer.sent).toHaveLength(1);
+    }
+  });
+
   it('respects a pause and says when the next email comes', async () => {
     const env = setup('2026-11-04T12:00:00Z');
     const paused = await pause(env.deps, { weeks: 1, actor });
