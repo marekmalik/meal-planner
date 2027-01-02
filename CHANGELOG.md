@@ -7,6 +7,22 @@ directory by `cut-release app`; nothing is written here by hand.
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-02
+
+### Added
+
+- Meatless dishes built on cheese have their own protein, `syr`, so they no longer count as the same protein as vegetable dishes
+- Get the plan a few meals at a time, for example always for the next two meals. Each email comes the chosen number of days before its first meal and its cart button adds only its own meals. Ask Claude for it or use `mp schedule set --meals-per-email`
+- Warn at the top of a new recipe about anything that has to be prepared beforehand, such as baked pumpkin or cooked chickpeas
+- Sort recipes into 11 categories, with breakfasts, snacks, side dishes, desserts, baking, holiday dishes and preserves on their own, and plan meals from any of them
+
+### Changed
+
+- Plan main dishes with any protein, including meatless ones, and store only the proteins your household leaves out. If you never changed the original meat and fish list, meatless dishes now join the plan. Ask Claude to leave a protein out, or use `mp schedule set --exclude-proteins`
+- Start the preparation part of a new recipe straight with the checklist, without an introductory sentence
+- Read the weekly email and the pages behind its buttons more easily, with larger text, narrower margins, stronger contrast and no emoji, in light and dark mode and on any screen size
+- Start a new installation with a main dish every day and the email three days before the first meal. Set how many days ahead the email comes by telling Claude or with `mp schedule set --send-before`. Households that already use the app keep their days and the time of their email
+
 ## [0.2.0] - 2027-01-01
 
 ### Added
