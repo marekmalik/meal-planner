@@ -67,8 +67,6 @@ Krémová citronovo-pepřová omáčka:
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Rozkrojit prsa na plátky
 - [ ]  Nasekat česnek
 - [ ]  Nastrouhat parmezán a citronovou kůru

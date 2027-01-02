@@ -26,8 +26,6 @@ Teplý nápoj z cibule, který se sladí medem. Citron a koření jsou voliteln�
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Oloupat a nakrájet cibuli
 - [ ]  Připravit koření a med
 

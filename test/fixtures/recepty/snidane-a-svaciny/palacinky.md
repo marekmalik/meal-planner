@@ -34,8 +34,6 @@ Tenké palačinky ze základního těsta. Plnit se dají sladce i slaně.
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Prosít mouku
 - [ ]  Nechat těsto odpočinout
 

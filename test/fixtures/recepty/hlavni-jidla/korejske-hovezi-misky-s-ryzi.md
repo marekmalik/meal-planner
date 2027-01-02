@@ -64,8 +64,6 @@ Miska s rýží, kořeněným mletým hovězím a čerstvou zeleninou. Navrch p�
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Uvařit rýži
 - [ ]  Nakrájet zeleninu
 - [ ]  Smíchat omáčku

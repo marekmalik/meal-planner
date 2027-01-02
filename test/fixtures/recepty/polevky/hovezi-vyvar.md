@@ -44,8 +44,6 @@ nakup_hash: ce7116812e4bcd20f859f4232737ec3ee21d5d17
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Opláchnout kosti a maso
 - [ ]  Očistit zeleninu
 - [ ]  Opéct půlky cibule

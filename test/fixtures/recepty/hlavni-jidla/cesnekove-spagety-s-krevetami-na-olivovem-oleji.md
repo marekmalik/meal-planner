@@ -51,8 +51,6 @@ nakup_hash: 3427fd1e6a83fe96ca37fd5f58808e3cd52ff344
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Nakrájet česnek a rajčátka
 - [ ]  Osušit krevety
 - [ ]  Nasekat petržel

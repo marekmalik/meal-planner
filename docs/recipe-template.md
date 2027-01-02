@@ -171,8 +171,6 @@ Jedna věta o tom, jak jídlo chutná a s čím ho podávat.
 
 ### Příprava před vařením
 
-Připravte si vše předem, aby vaření proběhlo plynule.
-
 - [ ] Nakrájejte **500 g kuřecích prsou** na kostky
 - [ ] Odměřte **1 lžičku soli**
 

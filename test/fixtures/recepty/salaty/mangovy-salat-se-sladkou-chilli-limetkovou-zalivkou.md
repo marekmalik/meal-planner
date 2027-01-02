@@ -54,8 +54,6 @@ Salát z manga, avokáda a okurky. Zálivka je z limetky a sladkého chilli.
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Nakrájet mango, avokádo a okurku
 - [ ]  Nakrájet cibuli
 - [ ]  Nasekat koriandr

@@ -64,7 +64,7 @@ If none of these fields are available in the source, skip this section completel
 This section is always included, even when the original recipe does not have it. Its purpose is to list everything the cook can do before starting the actual cooking so the process runs smoothly.
 
 - Use a level-three headline: `### Priprava pred varenim`
-- Begin with a short sentence explaining the purpose of this phase
+- Go straight to the checklist, with no sentence before it. Anything worth saying, such as a pan of a certain size, is a checklist item
 - Use an unordered checklist where each item starts with `- [ ]`
 - Include tasks such as:
   - Washing, peeling, and cutting vegetables or proteins

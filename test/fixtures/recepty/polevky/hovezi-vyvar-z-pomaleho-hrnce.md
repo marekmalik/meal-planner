@@ -44,8 +44,6 @@ Hovězí vývar, který se uvaří sám v pomalém hrnci. Maso z něj se dá pou
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Opláchnout kosti a maso
 - [ ]  Očistit zeleninu
 - [ ]  Opéct půlky cibule

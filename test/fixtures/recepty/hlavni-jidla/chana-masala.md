@@ -57,8 +57,6 @@ Kari:
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Nakrájet cibuli, česnek a zázvor
 - [ ]  Odměřit koření
 - [ ]  Slít cizrnu

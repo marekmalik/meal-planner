@@ -45,8 +45,6 @@ Kuřecí prsa v houbové omáčce se smetanou a hořčicí. K nim se hodí rýž
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Nakrájet cibuli a česnek
 - [ ]  Nakrájet žampiony a cuketu
 - [ ]  Okořenit maso

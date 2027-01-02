@@ -73,8 +73,6 @@ Salát s rýžovými nudlemi, kuřetem a zelím. Zálivka je z majonézy a sladk
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Smíchat zálivku
 - [ ]  Naložit maso
 - [ ]  Nakrájet zeleninu

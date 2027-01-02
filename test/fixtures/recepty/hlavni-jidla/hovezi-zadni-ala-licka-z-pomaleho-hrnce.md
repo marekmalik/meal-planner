@@ -69,8 +69,6 @@ _Příloha: karlovarský knedlík (hotový)_
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Osolit a opepřit maso
 - [ ]  Nakrájet slaninu
 - [ ]  Nakrájet cibuli, mrkev a celer

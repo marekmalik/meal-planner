@@ -43,8 +43,6 @@ Karamelizované kokosové chipsy:
 
 ### Příprava před vařením
 
-Před vařením si připravte tohle:
-
 - [ ]  Namočit perly ve vodě
 - [ ]  Předehřát troubu
 - [ ]  Připravit ovoce
