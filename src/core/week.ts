@@ -114,21 +114,27 @@ export function pragueToUtc(date: string, hour: number, minute = 0, second = 0):
   return new Date(asUtc - secondOffset);
 }
 
-type SendSettings = Pick<Settings, 'sendDay' | 'cookDays'>;
+type SendSettings = Pick<Settings, 'sendDay' | 'cookDays'> & Partial<Pick<Settings, 'sendDaysBefore'>>;
+
+/** Weekday of the weekly email: the fixed one, or the one that is sendDaysBefore days before the first meal of the week. */
+export function sendDayOf(s: SendSettings): Day {
+  if (s.sendDaysBefore == null) return s.sendDay;
+  return DAYS[(DAYS.indexOf(sortDays(s.cookDays)[0]!) - s.sendDaysBefore + 7) % 7]!;
+}
 
 /** False when the email goes out in the week it plans; true when it goes out the week before. */
 export function sendsWeekAhead(s: SendSettings): boolean {
-  return DAYS.indexOf(s.sendDay) >= DAYS.indexOf(sortDays(s.cookDays)[0]!);
+  return DAYS.indexOf(sendDayOf(s)) >= DAYS.indexOf(sortDays(s.cookDays)[0]!);
 }
 
 /** Day the email about the given week goes out. */
 export function sendDateFor(weekStart: string, s: SendSettings): string {
-  return dateOfDay(sendsWeekAhead(s) ? addDays(weekStart, -7) : weekStart, s.sendDay);
+  return dateOfDay(sendsWeekAhead(s) ? addDays(weekStart, -7) : weekStart, sendDayOf(s));
 }
 
 export function isSendDue(
   now: Date,
-  s: Pick<Settings, 'sendDay' | 'sendHour' | 'sendMinute' | 'cookDays' | 'pausedUntil'>,
+  s: SendSettings & Pick<Settings, 'sendHour' | 'sendMinute' | 'pausedUntil'>,
 ): { due: boolean; weekStart: string; reason: string } {
   const today = pragueParts(now);
   const ahead = sendsWeekAhead(s);
@@ -152,7 +158,7 @@ export function isSendDue(
   return { due: true, weekStart, reason: 'due' };
 }
 
-export function windowClosed(now: Date, s: Pick<Settings, 'sendDay' | 'sendHour' | 'cookDays'>): boolean {
+export function windowClosed(now: Date, s: SendSettings): boolean {
   const today = pragueParts(now);
   const weekStart = weekStartOf(today.date);
   const firstCook = dateOfDay(weekStart, sortDays(s.cookDays)[0]!);

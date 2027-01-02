@@ -47,9 +47,10 @@ suite('Supabase repo (integration)', () => {
     const s = await repo.getSettings();
     expect(s).toEqual({
       sendDay: 'tue',
+      sendDaysBefore: 3,
       sendHour: 18,
       sendMinute: 0,
-      cookDays: ['thu', 'sat'],
+      cookDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
       meals: null,
       novinkyDays: ['sat', 'sun'],
       weekdayMaxMinutes: 45,

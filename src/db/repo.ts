@@ -42,6 +42,8 @@ interface SettingsRow {
   allowed_bilkovina?: string[];
   novinky: string;
   next_meals: string[];
+  // Missing until the schedule_defaults migration is applied.
+  send_days_before?: number | null;
   // Missing until the excluded_proteins migration is applied.
   excluded_bilkovina?: string[];
   // Missing until the flexible_meals migration is applied.
@@ -134,6 +136,7 @@ function settingsFromRow(r: SettingsRow): Settings {
   const meals = mealsFromRow(r.meals);
   return {
     sendDay: r.send_day as Day,
+    sendDaysBefore: r.send_days_before ?? null,
     sendHour: r.send_hour,
     sendMinute: r.send_minute,
     cookDays: sortDays(meals ? meals.map((m) => m.day) : r.cook_days),
@@ -154,6 +157,7 @@ function settingsFromRow(r: SettingsRow): Settings {
 function settingsToRow(patch: Partial<Settings>): Partial<SettingsRow> {
   const row: Partial<SettingsRow> = {};
   if (patch.sendDay !== undefined) row.send_day = patch.sendDay;
+  if (patch.sendDaysBefore !== undefined) row.send_days_before = patch.sendDaysBefore;
   if (patch.sendHour !== undefined) row.send_hour = patch.sendHour;
   if (patch.sendMinute !== undefined) row.send_minute = patch.sendMinute;
   if (patch.cookDays !== undefined) row.cook_days = sortDays(patch.cookDays);
@@ -272,11 +276,12 @@ export function createRepo(opts: { url: string; secretKey: string; encKey: strin
     async updateSettings(patch) {
       const row = settingsToRow(patch);
       if (Object.keys(row).length === 0) return this.getSettings();
-      if (row.meals === null) {
-        // Plain cooking days need no meals column, so they can be saved before the migration too.
+      const cleared = (['meals', 'send_days_before'] as const).filter((column) => row[column] === null);
+      if (cleared.length > 0) {
+        // Clearing a column that is not there yet changes nothing, so the rest can be saved before its migration too.
         const { data: current, error: readError } = await db.from('settings').select('*').eq('id', 1).maybeSingle();
         if (readError) fail('updateSettings', readError);
-        if (current && !('meals' in current)) delete row.meals;
+        for (const column of cleared) if (current && !(column in current)) delete row[column];
       }
       const { data, error } = await db.from('settings').update(row).eq('id', 1).select('*').maybeSingle();
       if (error) fail('updateSettings', error);

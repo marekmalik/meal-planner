@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { verifyConnectToken } from '../../src/links/connectToken.js';
 import { SECRET_NAME } from '../../src/rohlik/auth.js';
 import { runTick } from '../../src/ops/tick.js';
+import { DAYS } from '../../src/types.js';
 import { makeDeps } from '../helpers/fakes.js';
 
 const DUE = '2026-11-03T17:30:00Z'; // Tue 18:30 Prague
@@ -71,6 +72,17 @@ describe('runTick', () => {
     expect(env.mailer.sent).toHaveLength(1);
     expect(env.mailer.sent[0]!.to).toEqual(['alerts@example.com']);
     expect(env.mailer.sent[0]!.subject).toBe('Jídelníček – problém: jídelníček nebyl odeslán');
+  });
+
+  it('with the defaults of a new installation sends the whole next week on Friday', async () => {
+    const env = makeDeps({ now: '2026-11-06T16:30:00Z' }); // Fri 17:30 Prague
+    Object.assign(env.repo.settings, { sendDaysBefore: 3, cookDays: [...DAYS] });
+    expect((await runTick(env.deps, { source: 'pg_cron' })).kind).toBe('not_due');
+    env.clock.now = new Date('2026-11-06T17:05:00Z');
+    expect((await runTick(env.deps, { source: 'pg_cron' })).kind).toBe('sent');
+    expect((await env.repo.getPlanByWeek('2026-11-09'))?.items.map((i) => i.day)).toEqual([...DAYS]);
+    expect((await runTick(env.deps, { source: 'pg_cron' })).kind).toBe('already_sent');
+    expect(env.mailer.sent).toHaveLength(1);
   });
 
   describe('Rohlík token alerts', () => {

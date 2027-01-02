@@ -290,6 +290,7 @@ describe('MCP tools', () => {
   it('set_schedule maps excluded proteins and the novinky mode', async () => {
     vi.mocked(ops.setSchedule).mockResolvedValue({
       sendDay: 'tue',
+      sendDaysBefore: null,
       sendHour: 18,
       sendMinute: 0,
       cookDays: ['thu', 'sat'],
@@ -378,6 +379,7 @@ describe('MCP tools', () => {
     ];
     vi.mocked(ops.setSchedule).mockResolvedValue({
       sendDay: 'sun',
+      sendDaysBefore: null,
       sendHour: 18,
       sendMinute: 0,
       cookDays: ['mon', 'tue'],

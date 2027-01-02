@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addDays,
   dateOfDay,
   dayOf,
   formatDateCs,
@@ -8,6 +9,9 @@ import {
   parseDay,
   pragueParts,
   pragueToUtc,
+  sendDateFor,
+  sendDayOf,
+  sendsWeekAhead,
   sortDays,
   weekStartOf,
   windowClosed,
@@ -51,6 +55,25 @@ describe('week', () => {
     expect(half(19, 5)).toBe(true);
     const paused = isSendDue(pragueToUtc('2026-10-27', 19), { ...defaults, pausedUntil: '2026-11-01' });
     expect(paused).toEqual({ due: false, weekStart: '2026-10-26', reason: 'paused until 2026-11-01' });
+  });
+
+  it.each<[Day, number, Day, boolean]>([
+    ['mon', 3, 'fri', true],
+    ['mon', 1, 'sun', true],
+    ['mon', 7, 'mon', true],
+    ['thu', 3, 'mon', false],
+    ['thu', 4, 'sun', true],
+    ['sun', 6, 'mon', false],
+    ['sun', 7, 'sun', true],
+  ])('first meal on %s and %i days before sends on %s', (first, sendDaysBefore, day, ahead) => {
+    const s = { ...defaults, sendDaysBefore, cookDays: [first] };
+    expect(sendDayOf(s)).toBe(day);
+    expect(sendsWeekAhead(s)).toBe(ahead);
+    expect(sendDateFor('2026-11-09', s)).toBe(addDays(dateOfDay('2026-11-09', first), -sendDaysBefore));
+  });
+
+  it('a fixed day wins when no number of days is set', () => {
+    expect(sendDayOf({ ...defaults, sendDaysBefore: null })).toBe('tue');
   });
 
   it('windowClosed', () => {

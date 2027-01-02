@@ -1,5 +1,5 @@
 import {
-  addDays, DAY_CS, dateOfDay, formatDateCs, joinCs, pragueToUtc, sendDateFor, sendsWeekAhead, sortDays, weekStartOf,
+  addDays, DAY_CS, dateOfDay, formatDateCs, joinCs, pragueToUtc, sendDateFor, sendDayOf, sendsWeekAhead, sortDays, weekStartOf,
 } from '../core/week.js';
 import {
   BILKOVINA, BILKOVINA_CS, CATEGORY_CS, DAYS, DEFAULT_CATEGORY, DEFAULT_WEEKDAY_MAX_MINUTES, LEGACY_BREAKFAST, MAX_MEALS_PER_DAY,
@@ -49,10 +49,17 @@ function mealsCs(s: Settings): string {
     .join(', ');
 }
 
+function daysCs(n: number): string {
+  if (n === 1) return '1 den';
+  return `${n} ${n < 5 ? 'dny' : 'dní'}`;
+}
+
 function view(deps: Deps, s: Settings): ScheduleView {
   const today = todayPrague(deps);
   const now = deps.now();
-  let summary = `${DAY_CS[s.sendDay]} ${formatTime(s.sendHour, s.sendMinute)}`;
+  const sendDay = DAY_CS[sendDayOf(s)];
+  let summary = s.sendDaysBefore === null ? sendDay : `${daysCs(s.sendDaysBefore)} před prvním jídlem (${sendDay})`;
+  summary += ` ${formatTime(s.sendHour, s.sendMinute)}`;
   if (sendsWeekAhead(s)) summary += ' na další týden';
   summary += s.meals === null ? `, vaří se ${joinCs(sortDays(s.cookDays).map((d) => DAY_CS[d]))}` : `, jídla: ${mealsCs(s)}`;
   if (s.pausedUntil && s.pausedUntil >= today) summary += `, pozastaveno do ${formatDateCs(s.pausedUntil)}`;
@@ -125,6 +132,13 @@ export async function setSchedule(
     ) {
       invalid('sendMinute must be an integer 0–59');
     }
+    if (patch.sendDay !== undefined && patch.sendDaysBefore !== undefined) invalid('Pass either sendDay or sendDaysBefore');
+    if (
+      patch.sendDaysBefore !== undefined &&
+      (!Number.isInteger(patch.sendDaysBefore) || patch.sendDaysBefore < 1 || patch.sendDaysBefore > 7)
+    ) {
+      invalid('sendDaysBefore must be an integer 1–7');
+    }
     if (patch.meals !== undefined && patch.cookDays !== undefined) invalid('Pass either meals or cookDays');
     if (patch.cookDays !== undefined && !uniqueDays(patch.cookDays)) invalid('cookDays must be 1–7 unique valid days');
     if (patch.meals !== undefined) {
@@ -187,7 +201,8 @@ export async function setSchedule(
     }
     const current = await deps.repo.getSettings();
     const update: Partial<Settings> = {};
-    if (patch.sendDay !== undefined) update.sendDay = patch.sendDay;
+    if (patch.sendDay !== undefined) Object.assign(update, { sendDay: patch.sendDay, sendDaysBefore: null });
+    if (patch.sendDaysBefore !== undefined) update.sendDaysBefore = patch.sendDaysBefore;
     if (patch.sendHour !== undefined) update.sendHour = patch.sendHour;
     if (patch.sendMinute !== undefined) update.sendMinute = patch.sendMinute;
     const wanted =

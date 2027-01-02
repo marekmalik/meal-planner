@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getSchedule, pause, resume, setSchedule } from '../../src/ops/schedule.js';
-import { BILKOVINA } from '../../src/types.js';
+import { BILKOVINA, DAYS } from '../../src/types.js';
 import { makeDeps } from '../helpers/fakes.js';
 
 const actor = { kind: 'mcp' as const, id: 'marek' };
@@ -81,5 +81,24 @@ describe('schedule', () => {
     ).rejects.toMatchObject({ code: 'invalid' });
     await expect(setSchedule(env.deps, { patch: { novinky: 'always' as never }, actor })).rejects.toMatchObject({ code: 'invalid' });
     expect(env.repo.settings.excludedBilkovina).toEqual([]);
+  });
+
+  it('sends the email a number of days before the first meal until a fixed day is set again', async () => {
+    const env = makeDeps({ now: '2026-11-03T10:00:00Z' });
+    const before = await setSchedule(env.deps, { patch: { sendDaysBefore: 3, cookDays: [...DAYS] }, actor });
+    expect(before.summary.startsWith('3 dny před prvním jídlem (pátek) 18:00 na další týden, vaří se pondělí')).toBe(true);
+    expect(before.nextSendAt).toBe('2026-11-06T17:00:00.000Z');
+    const moved = await setSchedule(env.deps, { patch: { cookDays: ['sat'] }, actor });
+    expect(moved.summary.startsWith('3 dny před prvním jídlem (středa) 18:00, vaří se sobota')).toBe(true);
+    const fixed = await setSchedule(env.deps, { patch: { sendDay: 'tue' }, actor });
+    expect(fixed.sendDaysBefore).toBeNull();
+    expect(fixed.summary.startsWith('úterý 18:00, vaří se sobota')).toBe(true);
+  });
+
+  it('rejects a wrong number of days and both ways at once', async () => {
+    const env = makeDeps();
+    for (const patch of [{ sendDaysBefore: 0 }, { sendDaysBefore: 8 }, { sendDaysBefore: 1.5 }, { sendDaysBefore: 2, sendDay: 'mon' as const }]) {
+      await expect(setSchedule(env.deps, { patch, actor })).rejects.toMatchObject({ code: 'invalid' });
+    }
   });
 });
