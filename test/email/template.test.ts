@@ -189,3 +189,48 @@ describe('renderWeeklyEmail', () => {
     }
   });
 });
+
+describe('pantry offer', () => {
+  const pantryOffer = { names: ['dijonská hořčice', 'sójová omáčka'], url: 'https://example.com/a/pantry?x=1&y=2' };
+
+  it('shows the names and the link in both outputs', () => {
+    const { html, text } = renderWeeklyEmail({ ...sampleEmailInput(), pantryOffer });
+    expect(html).toContain('>Nově doma</h2>');
+    expect(html).toContain('>dijonská hořčice, sójová omáčka</p>');
+    expect(html).toContain(`href="${escapeHtml(pantryOffer.url)}"`);
+    expect(text).toContain(
+      `\n\nNově doma: dijonská hořčice, sójová omáčka\nCo přidáte do spíže, se znovu nekoupí.\nVybrat do spíže: ${pantryOffer.url}\n`,
+    );
+  });
+
+  it('comes after the week label and before the "all" button', () => {
+    const input = { ...sampleEmailInput(), pantryOffer };
+    const { html, text } = renderWeeklyEmail(input);
+    for (const [out, week, cartAll] of [
+      [html, '</h1>', escapeHtml(input.cartAllUrl)],
+      [text, input.weekLabel, input.cartAllUrl],
+    ] as const) {
+      const block = out.indexOf('Nově doma');
+      expect(out.indexOf(week)).toBeGreaterThan(-1);
+      expect(block).toBeGreaterThan(out.indexOf(week));
+      expect(out.indexOf(cartAll)).toBeGreaterThan(block);
+    }
+  });
+
+  it('adds the dark button color only with the offer', () => {
+    expect(renderWeeklyEmail({ ...sampleEmailInput(), pantryOffer }).html).toContain('.b3{');
+    expect(renderWeeklyEmail(sampleEmailInput()).html).not.toContain('.b3{');
+  });
+
+  it('changes nothing when there is no name to offer', () => {
+    const empty = { ...sampleEmailInput(), pantryOffer: { names: [], url: 'https://example.com/a/x' } };
+    expect(renderWeeklyEmail(empty)).toEqual(renderWeeklyEmail(sampleEmailInput()));
+  });
+
+  it('escapes a name containing <script>', () => {
+    const offer = { ...pantryOffer, names: ['<script>alert(1)</script>'] };
+    const { html } = renderWeeklyEmail({ ...sampleEmailInput(), pantryOffer: offer });
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+  });
+});
