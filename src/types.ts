@@ -37,8 +37,11 @@ export function categoryAccepts(category: RecipeTyp | null, typ: RecipeTyp | nul
 export type RecipeStav = (typeof RECIPE_STAV)[number];
 export type Bilkovina = (typeof BILKOVINA)[number];
 
-/** Default proteins the weekly email may plan. */
-export const DEFAULT_ALLOWED_BILKOVINA: readonly Bilkovina[] = ['kure', 'hovezi', 'veprove', 'ryba', 'morske-plody', 'kruta', 'kachna', 'husa', 'kralik'];
+/** Czech names of the proteins for texts people read. */
+export const BILKOVINA_CS: Record<Bilkovina, string> = {
+  kure: 'kuře', hovezi: 'hovězí', veprove: 'vepřové', ryba: 'ryba', 'morske-plody': 'mořské plody', kruta: 'krůta', kachna: 'kachna',
+  husa: 'husa', kralik: 'králík', lusteniny: 'luštěniny', vejce: 'vejce', syr: 'sýr', tofu: 'tofu', 'bez-masa': 'bez výrazné bílkoviny',
+};
 
 /** How often the rotation may pick a recipe with stav novinka. */
 export const NOVINKY_MODES = ['none', 'sometimes', 'often'] as const;
@@ -169,8 +172,8 @@ export interface Settings {
   /** Nothing is sent up to and including this date (YYYY-MM-DD); null = running. */
   pausedUntil: string | null;
   lastAlertAt: string | null;
-  /** Proteins the rotation may plan. */
-  allowedBilkovina: Bilkovina[];
+  /** Main proteins the rotation never plans; empty = any protein. */
+  excludedBilkovina: Bilkovina[];
   novinky: NovinkyMode;
   /** Days on which a novinka may be planned. */
   novinkyDays: Day[];

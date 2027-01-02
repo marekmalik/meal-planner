@@ -2,7 +2,7 @@ import {
   addDays, DAY_CS, dateOfDay, formatDateCs, joinCs, pragueToUtc, sendDateFor, sendsWeekAhead, sortDays, weekStartOf,
 } from '../core/week.js';
 import {
-  BILKOVINA, CATEGORY_CS, DAYS, DEFAULT_CATEGORY, DEFAULT_WEEKDAY_MAX_MINUTES, LEGACY_BREAKFAST, MAX_MEALS_PER_DAY,
+  BILKOVINA, BILKOVINA_CS, CATEGORY_CS, DAYS, DEFAULT_CATEGORY, DEFAULT_WEEKDAY_MAX_MINUTES, LEGACY_BREAKFAST, MAX_MEALS_PER_DAY,
   MAX_MEALS_PER_WEEK, NOVINKY_MODES, RECIPE_TYP, WEEKEND, categoryAccepts,
   type Day, type NovinkyMode, type PlannedMeal, type RecipeTyp, type Settings,
 } from '../types.js';
@@ -56,7 +56,8 @@ function view(deps: Deps, s: Settings): ScheduleView {
   if (sendsWeekAhead(s)) summary += ' na další týden';
   summary += s.meals === null ? `, vaří se ${joinCs(sortDays(s.cookDays).map((d) => DAY_CS[d]))}` : `, jídla: ${mealsCs(s)}`;
   if (s.pausedUntil && s.pausedUntil >= today) summary += `, pozastaveno do ${formatDateCs(s.pausedUntil)}`;
-  summary += `, povoleno: ${s.allowedBilkovina.join(', ')}, novinky: ${NOVINKY_CS[s.novinky]}`;
+  summary += s.excludedBilkovina.length === 0 ? ', všechny bílkoviny' : `, vynechané bílkoviny: ${s.excludedBilkovina.map((b) => BILKOVINA_CS[b]).join(', ')}`;
+  summary += `, novinky: ${NOVINKY_CS[s.novinky]}`;
   const novinkyDays = sortDays(s.novinkyDays);
   if (novinkyDays.join() !== WEEKEND.join()) summary += `, dny pro novinky: ${joinCs(novinkyDays.map((d) => DAY_CS[d]))}`;
   if (s.weekdayMaxMinutes === null) summary += ', ve všední den bez omezení času';
@@ -171,15 +172,15 @@ export async function setSchedule(
         invalid('recipients must be a non-empty list of email addresses');
       }
     }
-    if (patch.allowedBilkovina !== undefined) {
-      const list = patch.allowedBilkovina;
+    if (patch.excludedBilkovina !== undefined) {
+      const list = patch.excludedBilkovina;
       if (
-        list.length === 0 ||
         new Set(list).size !== list.length ||
         !list.every((b) => (BILKOVINA as readonly string[]).includes(b))
       ) {
-        invalid('allowedBilkovina must be a non-empty list of unique valid proteins');
+        invalid('excludedBilkovina must be a list of unique valid proteins');
       }
+      if (list.length === BILKOVINA.length) invalid('At least one protein must stay allowed');
     }
     if (patch.novinky !== undefined && !(NOVINKY_MODES as readonly string[]).includes(patch.novinky)) {
       invalid(`novinky must be one of ${NOVINKY_MODES.join(', ')}`);
@@ -198,8 +199,8 @@ export async function setSchedule(
     if (wanted) Object.assign(update, normalizeMeals(wanted));
     if (patch.cooldownDays !== undefined) update.cooldownDays = patch.cooldownDays;
     if (patch.recipients !== undefined) update.recipients = patch.recipients;
-    if (patch.allowedBilkovina !== undefined) {
-      update.allowedBilkovina = [...patch.allowedBilkovina].sort((a, b) => BILKOVINA.indexOf(a) - BILKOVINA.indexOf(b));
+    if (patch.excludedBilkovina !== undefined) {
+      update.excludedBilkovina = [...patch.excludedBilkovina].sort((a, b) => BILKOVINA.indexOf(a) - BILKOVINA.indexOf(b));
     }
     if (patch.novinky !== undefined) update.novinky = patch.novinky;
     if (patch.novinkyDays !== undefined) update.novinkyDays = sortDays(patch.novinkyDays);

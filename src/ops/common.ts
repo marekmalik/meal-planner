@@ -27,14 +27,14 @@ export function mealSlots(settings: Pick<Settings, 'cookDays' | 'meals'>): MealS
   );
 }
 
-/** Recipes the weekly plan may pick for a category; the allowed proteins limit main dishes only. */
-export function plannable(r: Recipe, settings: Pick<Settings, 'allowedBilkovina'>, category: RecipeTyp = DEFAULT_CATEGORY): boolean {
+/** Recipes the weekly plan may pick for a category; excluded proteins limit main dishes only. */
+export function plannable(r: Recipe, settings: Pick<Settings, 'excludedBilkovina'>, category: RecipeTyp = DEFAULT_CATEGORY): boolean {
   if (category !== DEFAULT_CATEGORY) return rotationReady(r, category);
-  return rotationReady(r) && r.bilkovina !== null && settings.allowedBilkovina.includes(r.bilkovina);
+  return rotationReady(r) && r.bilkovina !== null && !settings.excludedBilkovina.includes(r.bilkovina);
 }
 
 /** Recipes the plan can really use: new ones count only while new recipes are planned at all. */
-export function usable(r: Recipe, settings: Pick<Settings, 'allowedBilkovina' | 'novinky'>, category: RecipeTyp): boolean {
+export function usable(r: Recipe, settings: Pick<Settings, 'excludedBilkovina' | 'novinky'>, category: RecipeTyp): boolean {
   return plannable(r, settings, category) && (settings.novinky !== 'none' || r.stav !== 'novinka');
 }
 

@@ -4,17 +4,18 @@ import { pickWeek } from '../../src/core/rotation.js';
 import { addDays, dateOfDay } from '../../src/core/week.js';
 import { LocalRecipeSource } from '../../src/recipes/local.js';
 import { plannable } from '../../src/ops/common.js';
-import { DEFAULT_ALLOWED_BILKOVINA, type Day, type HistoryEntry } from '../../src/types.js';
+import { type Day, type HistoryEntry } from '../../src/types.js';
 
 // Guards the rules against the real, small recipe pool (migrated fixtures).
 describe('rotation over the real recipes', async () => {
   const all = await new LocalRecipeSource(join(import.meta.dirname, '../fixtures/recepty')).list();
-  const candidates = all.filter((r) => plannable(r, { allowedBilkovina: [...DEFAULT_ALLOWED_BILKOVINA] }));
+  const candidates = all.filter((r) => plannable(r, { excludedBilkovina: [] }));
   const days: Day[] = ['thu', 'sat'];
 
   it('has enough tried main dishes to rotate', () => {
     expect(candidates.filter((r) => r.stav === 'overeno').length).toBeGreaterThanOrEqual(5);
-    expect(candidates.every((r) => r.bilkovina !== 'bez-masa' && r.bilkovina !== 'lusteniny')).toBe(true);
+    expect(candidates.some((r) => r.bilkovina === 'bez-masa')).toBe(true);
+    expect(candidates.some((r) => r.bilkovina === 'lusteniny')).toBe(true);
   });
 
   it.each(Array.from({ length: 20 }, (_, i) => i + 1))('12 weeks with seed %i keep the hard rules', (seed) => {

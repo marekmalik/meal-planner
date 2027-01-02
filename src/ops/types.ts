@@ -92,7 +92,8 @@ export interface SchedulePatch {
   meals?: PlannedMeal[];
   cooldownDays?: number;
   recipients?: string[];
-  allowedBilkovina?: Bilkovina[];
+  /** Replaces the whole list; empty = any protein. */
+  excludedBilkovina?: Bilkovina[];
   novinky?: NovinkyMode;
   novinkyDays?: Day[];
   weekdayMaxMinutes?: number | null;

@@ -108,7 +108,7 @@ For example:
 - "Send the plan on Sunday at 17:00 for the next week."
 - "New recipes only on Friday and Saturday."
 - "On weekdays nothing longer than 30 minutes."
-- "Also allow vegetarian dishes."
+- "Do not plan pork and eggs."
 - "Remember for planning that one of us does not like mushrooms."
 - "How is the plan set up now?"
 
@@ -117,14 +117,14 @@ For example:
 | Meals | one main dish on Thursday and Saturday | up to 4 a day and 28 a week, from breakfasts, snacks, soups, main dishes, side dishes, salads, desserts, baking, holiday dishes, drinks, and preserves and sauces |
 | Email | Tuesday 18:00 | any day and time. When the day is not before the first meal of the week, the email plans the next week |
 | Repeating a dish | after 14 days at the earliest | 0 to 60 days |
-| Proteins in main dishes | meat and fish | any, including vegetarian |
+| Proteins in main dishes | all, including meatless dishes | leave out any of them |
 | New recipes | sometimes, on the weekend | never, sometimes or often, on any days |
 | Weekday dishes | up to 45 minutes when there is a choice | another limit or none |
 | Note for the AI | empty | a sentence about your household. It is used only when `GEMINI_API_KEY` is set |
 
 When a category has fewer recipes than you plan for a week, Claude warns you and dishes repeat within the week. A category without recipes cannot be planned. Drinks have no shopping list, so they have no cart button.
 
-Without Claude you can change the same settings from the command line, for example `npm run mp -- schedule set --meals "mon polevka+hlavni-jidlo, thu hlavni-jidlo"`. Run `npm run mp -- schedule set --help` for all options.
+Without Claude you can change the same settings from the command line, for example `npm run mp -- schedule set --meals "mon polevka+hlavni-jidlo, thu hlavni-jidlo"` or `npm run mp -- schedule set --exclude-proteins "veprove, vejce"`. Run `npm run mp -- schedule set --help` for all options.
 
 ## Adding recipes
 

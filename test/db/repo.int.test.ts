@@ -58,10 +58,15 @@ suite('Supabase repo (integration)', () => {
       recipients: [],
       pausedUntil: null,
       lastAlertAt: null,
-      allowedBilkovina: ['kure', 'hovezi', 'veprove', 'ryba', 'morske-plody', 'kruta', 'kachna', 'husa', 'kralik'],
+      excludedBilkovina: [],
       novinky: 'sometimes',
       nextMeals: [],
     });
+  });
+
+  it('saves and clears excluded proteins', async () => {
+    expect((await repo.updateSettings({ excludedBilkovina: ['veprove', 'vejce'] })).excludedBilkovina).toEqual(['veprove', 'vejce']);
+    expect((await repo.updateSettings({ excludedBilkovina: [] })).excludedBilkovina).toEqual([]);
   });
 
   it('claimPlan claims once and reclaims a failed plan', async () => {
