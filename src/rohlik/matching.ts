@@ -57,6 +57,11 @@ const fold = (s: string): string =>
 
 const words = (s: string): string[] => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
 
+/** Same for names made of the same words: "hovězí mleté maso" and "mleté hovězí maso" are one ingredient. */
+export function ingredientKey(query: string): string {
+  return words(query).sort().join(' ');
+}
+
 function stem(token: string): string {
   return token.slice(0, Math.max(3, token.length - 2));
 }
@@ -246,7 +251,7 @@ export function mergeItems(entries: Entry[]): Entry[] {
       out.push({ item: { ...e.item }, recipeSlug: e.recipeSlug });
       continue;
     }
-    const key = `${e.item.dotaz.toLowerCase()}\u0000${e.item.jednotka}`;
+    const key = `${ingredientKey(e.item.dotaz)}\u0000${e.item.jednotka}`;
     const existing = byKey.get(key);
     if (!existing) {
       const copy = { item: { ...e.item }, recipeSlug: e.recipeSlug };

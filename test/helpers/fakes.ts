@@ -229,7 +229,7 @@ export class FakeRepo implements Repo {
   }
 }
 
-function nakup(dotaz: string, opts: Partial<NakupItem> = {}): NakupItem {
+export function nakup(dotaz: string, opts: Partial<NakupItem> = {}): NakupItem {
   return { raw: dotaz, dotaz, mnozstvi: null, jednotka: null, bio: false, spiz: false, ...opts };
 }
 

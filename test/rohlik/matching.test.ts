@@ -195,6 +195,27 @@ describe('mergeItems', () => {
     expect(out[0]!.item.spiz).toBe(true);
     expect(out[1]!.item.jednotka).toBe('ks');
   });
+
+  it('merges the same words in another order and keeps the first name', () => {
+    const out = mergeItems([
+      { item: item({ dotaz: 'hovězí mleté maso', mnozstvi: 500, jednotka: 'g' }), recipeSlug: 'a' },
+      { item: item({ dotaz: 'Mleté hovězí maso', mnozstvi: 250, jednotka: 'g' }), recipeSlug: 'b' },
+      { item: item({ dotaz: 'mleté hovězí maso', mnozstvi: 1, jednotka: 'ks' }), recipeSlug: 'c' },
+    ]);
+    expect(out.map((e) => [e.item.dotaz, e.item.mnozstvi, e.item.jednotka, e.recipeSlug])).toEqual([
+      ['hovězí mleté maso', 750, 'g', 'a+b'],
+      ['mleté hovězí maso', 1, 'ks', 'c'],
+    ]);
+  });
+
+  it('keeps names that differ in a word separate', () => {
+    const out = mergeItems([
+      { item: item({ dotaz: 'sladká paprika', mnozstvi: 1, jednotka: 'ks' }), recipeSlug: 'a' },
+      { item: item({ dotaz: 'červená paprika', mnozstvi: 1, jednotka: 'ks' }), recipeSlug: 'b' },
+      { item: item({ dotaz: 'paprika', mnozstvi: 1, jednotka: 'ks' }), recipeSlug: 'c' },
+    ]);
+    expect(out).toHaveLength(3);
+  });
 });
 
 describe('buildCart', () => {

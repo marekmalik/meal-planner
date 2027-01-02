@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { addToCart } from '../../src/ops/cart.js';
+import { addToCart, pantryItems } from '../../src/ops/cart.js';
 import { runTick } from '../../src/ops/tick.js';
 import { OpError } from '../../src/ops/types.js';
-import { makeDeps } from '../helpers/fakes.js';
+import { makeDeps, nakup } from '../helpers/fakes.js';
 
 const actor = { kind: 'link' as const, id: 'abcd1234' };
 
@@ -53,5 +53,19 @@ describe('addToCart', () => {
     expect(err).toBeInstanceOf(OpError);
     expect((err as OpError).code).toBe('invalid');
     expect(env.repo.audits.at(-1)).toMatchObject({ tool: 'add_to_cart', ok: false });
+  });
+});
+
+describe('pantryItems', () => {
+  it('offers a staple once when recipes order its words differently', async () => {
+    const env = await sentEnv();
+    const plan = (await env.repo.getPlanByWeek('2026-11-02'))!;
+    const names = ['černý pepř', 'pepř černý'];
+    const all = await env.deps.recipes.list();
+    plan.items.forEach((item, i) => {
+      all.find((r) => r.slug === item.recipeSlug)!.nakup = [nakup(names[i]!, { spiz: true })];
+    });
+    env.deps.recipes.list = async () => all;
+    expect(await pantryItems(env.deps, { target: 'all' })).toEqual(['černý pepř']);
   });
 });
