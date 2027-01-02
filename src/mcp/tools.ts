@@ -14,7 +14,7 @@ import {
   OpError, type Actor, type CartCandidateItem, type CookedCorrection, type Deps, type ScheduleView, type SchedulePatch, type WeekPlanView,
 } from '../ops/types.js';
 import {
-  BILKOVINA, CATEGORY_DIR, DAYS, DEFAULT_ALLOWED_BILKOVINA, DEFAULT_CATEGORY, DEFAULT_WEEKDAY_MAX_MINUTES, LEGACY_BREAKFAST, NEW_RECIPE_TYP,
+  BILKOVINA, CATEGORY_DIR, DAYS, DEFAULT_CATEGORY, DEFAULT_WEEKDAY_MAX_MINUTES, LEGACY_BREAKFAST, NEW_RECIPE_TYP,
   NOVINKY_MODES, OMACKA,
   RECIPE_STAV, RECIPE_TYP, WEEKEND,
   type ActionTarget, type Day, type PickCandidate, type RecipeTyp, type RohlikCartItem, type SlotKey,
@@ -119,7 +119,7 @@ function summarizeSchedule(s: ScheduleView): string {
   const warnings = (s.shortages ?? [])
     .map((x) => ` Warning: only ${x.recipes} usable ${x.category} recipes for ${x.meals} meals a week, so dishes repeat within a week.`)
     .join('') + (s.thisWeekUnplanned ? ' Warning: this week has no plan and will not get one; the next email plans the next week.' : '');
-  return `Email ${s.sendDay} ${formatTime(s.sendHour, s.sendMinute)}${ahead}, ${meals}, cooldown ${s.cooldownDays} days, recipients ${s.recipients.join(', ') || 'none'}. Allowed proteins: ${s.allowedBilkovina.join(', ')}. New recipes: ${s.novinky}.${novinkyDays}${limit}${note}${queued}${paused}${next}${warnings}`;
+  return `Email ${s.sendDay} ${formatTime(s.sendHour, s.sendMinute)}${ahead}, ${meals}, cooldown ${s.cooldownDays} days, recipients ${s.recipients.join(', ') || 'none'}. Excluded proteins: ${s.excludedBilkovina.join(', ') || 'none'}. New recipes: ${s.novinky}.${novinkyDays}${limit}${note}${queued}${paused}${next}${warnings}`;
 }
 
 function toTarget(value: string): ActionTarget {
@@ -291,7 +291,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
     {
       title: 'Get schedule',
       description:
-        'When the weekly plan email goes out, which meals are planned on which days, whether emails are paused, the recipe cooldown, recipients, the allowed proteins, how often and on which days new recipes are planned, the weekday time limit, the household\'s note for the AI, and the requested next meals.',
+        'When the weekly plan email goes out, which meals are planned on which days, whether emails are paused, the recipe cooldown, recipients, the excluded proteins, how often and on which days new recipes are planned, the weekday time limit, the household\'s note for the AI, and the requested next meals.',
       inputSchema: z.object({}),
       annotations: READ,
     },
@@ -545,7 +545,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
     'set_schedule',
     {
       title: 'Change schedule',
-      description: `Change what is planned each week and when the plan email goes out: any number of meals (up to 4 a day) from any category on any days, the recipe cooldown, the recipients, the allowed proteins, how often new recipes are planned, the weekday time limit, or the household's note. Only the given fields change. When the user gives only numbers (e.g. "five main dishes and two soups a week"), propose the days, and call this after the user agrees. An email day that is not before the first meal of the week plans the next week. When this week has no plan yet, its new email time has passed and its first meal is still ahead, the email goes out within minutes; say so before changing the time. Tell the user about every warning in the result. ${DAY_HELP}`,
+      description: `Change what is planned each week and when the plan email goes out: any number of meals (up to 4 a day) from any category on any days, the recipe cooldown, the recipients, the excluded proteins, how often new recipes are planned, the weekday time limit, or the household's note. Only the given fields change. When the user gives only numbers (e.g. "five main dishes and two soups a week"), propose the days, and call this after the user agrees. An email day that is not before the first meal of the week plans the next week. When this week has no plan yet, its new email time has passed and its first meal is still ahead, the email goes out within minutes; say so before changing the time. Tell the user about every warning in the result. ${DAY_HELP}`,
       inputSchema: z.object({
         send_day: z.string().min(1).optional().describe(`Day the email is sent. ${DAY_HELP}`),
         send_hour: z.number().int().min(0).max(23).optional().describe('Hour the email is sent (0–23, Prague time).'),
@@ -570,12 +570,11 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
           .describe(`Shortcut for main dishes: one on each of these days; planned meals of other categories stay. ${DAY_HELP}`),
         cooldown_days: z.number().int().min(0).max(60).optional().describe('Minimum days before a recipe repeats (0–60).'),
         recipients: z.array(z.string().email()).optional().describe('Email recipients.'),
-        allowed_proteins: z
+        excluded_proteins: z
           .array(z.enum(BILKOVINA))
-          .min(1)
           .optional()
           .describe(
-            `Main proteins the weekly plan may pick (replaces the whole list). The meat-only default is ${DEFAULT_ALLOWED_BILKOVINA.join(', ')}. To allow vegetarian dishes add lusteniny, vejce, syr, tofu and bez-masa (meatless with no notable protein). Applies to main dishes only.`,
+            'Main proteins the weekly plan never picks. Every protein is allowed unless it is listed here; an empty list allows all. Replaces the whole list, so to add or remove one, read the current list with get_schedule first and send it complete. syr is cheese and bez-masa is a meatless dish with no notable protein, so to plan only meat and fish exclude lusteniny, vejce, syr, tofu and bez-masa. Applies to main dishes only.',
           ),
         novinky: z
           .enum(NOVINKY_MODES)
@@ -615,7 +614,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
         if (args.cook_days !== undefined) patch.cookDays = args.cook_days.map(toDay);
         if (args.cooldown_days !== undefined) patch.cooldownDays = args.cooldown_days;
         if (args.recipients !== undefined) patch.recipients = args.recipients;
-        if (args.allowed_proteins !== undefined) patch.allowedBilkovina = args.allowed_proteins;
+        if (args.excluded_proteins !== undefined) patch.excludedBilkovina = args.excluded_proteins;
         if (args.novinky !== undefined) patch.novinky = args.novinky;
         if (args.novinky_days !== undefined) patch.novinkyDays = args.novinky_days.map(toDay);
         if (args.weekday_max_minutes !== undefined) patch.weekdayMaxMinutes = args.weekday_max_minutes;

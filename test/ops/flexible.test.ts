@@ -7,7 +7,7 @@ import { rerollDay } from '../../src/ops/reroll.js';
 import { setSchedule } from '../../src/ops/schedule.js';
 import { runTick } from '../../src/ops/tick.js';
 import {
-  BILKOVINA, DAYS, DEFAULT_ALLOWED_BILKOVINA, OMACKA,
+  BILKOVINA, DAYS, OMACKA,
   type Day, type MealChoiceRequest, type PlanItem, type PlannedMeal, type Recipe, type RecipeTyp,
 } from '../../src/types.js';
 import { makeDeps, makeRecipe, type FakeEnv } from '../helpers/fakes.js';
@@ -19,7 +19,7 @@ const WEEK = '2026-11-02';
 function mains(n: number): Recipe[] {
   return Array.from({ length: n }, (_, i) =>
     makeRecipe(
-      `main-${i}`, 'overeno', DEFAULT_ALLOWED_BILKOVINA[i % DEFAULT_ALLOWED_BILKOVINA.length]!, OMACKA[i % OMACKA.length]!, 20,
+      `main-${i}`, 'overeno', BILKOVINA[i % BILKOVINA.length]!, OMACKA[i % OMACKA.length]!, 20,
     ),
   );
 }
@@ -82,7 +82,7 @@ describe('planning any meals of a week', () => {
     expect(s.cookDays).toEqual(['sat', 'sun']);
     expect(s.shortages).toBeUndefined();
     expect(s.summary).toContain(
-      'úterý 18:00, jídla: sobota snídaně a svačina + polévka + hlavní jídlo + salát, neděle 2× hlavní jídlo, povoleno',
+      'úterý 18:00, jídla: sobota snídaně a svačina + polévka + hlavní jídlo + salát, neděle 2× hlavní jídlo, všechny bílkoviny',
     );
     await send(env);
     const items = await current(env);

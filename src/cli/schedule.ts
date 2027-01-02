@@ -5,7 +5,7 @@ import { getSchedule, pause, resume, setSchedule } from '../ops/index.js';
 import { parseDay } from '../core/week.js';
 import type { Actor, SchedulePatch, ScheduleView } from '../ops/types.js';
 import { weekMeals } from '../ops/describe.js';
-import { RECIPE_TYP, type Day, type PlannedMeal, type RecipeTyp } from '../types.js';
+import { BILKOVINA, RECIPE_TYP, type Bilkovina, type Day, type PlannedMeal, type RecipeTyp } from '../types.js';
 import { parseIntOption } from './plan.js';
 
 export function cliActor(): Actor {
@@ -36,6 +36,12 @@ function category(s: string): RecipeTyp {
   return typ;
 }
 
+function protein(s: string): Bilkovina {
+  const b = BILKOVINA.find((x) => x === s);
+  if (b === undefined) throw new Error(`Unknown protein "${s}" (one of ${BILKOVINA.join(', ')})`);
+  return b;
+}
+
 function parseMeals(value: string): PlannedMeal[] {
   return splitList(value).flatMap((entry) => {
     const m = /^(\S+)\s+([^\s+]+(?:\+[^\s+]+)*)$/.exec(entry);
@@ -53,7 +59,7 @@ function printView(v: ScheduleView): void {
   console.log(`cooldownDays: ${v.cooldownDays}`);
   console.log(`recipients: ${v.recipients.join(', ')}`);
   console.log(`pausedUntil: ${v.pausedUntil ?? '-'}`);
-  console.log(`allowedBilkovina: ${v.allowedBilkovina.join(', ')}`);
+  console.log(`excludedBilkovina: ${v.excludedBilkovina.join(', ') || '-'}`);
   console.log(`novinky: ${v.novinky}`);
   console.log(`novinkyDays: ${v.novinkyDays.join(', ')}`);
   console.log(`weekdayMaxMinutes: ${v.weekdayMaxMinutes ?? '-'}`);
@@ -70,6 +76,7 @@ interface SetOptions {
   note?: string;
   cooldown?: string;
   recipients?: string;
+  excludeProteins?: string;
 }
 
 function splitList(value: string): string[] {
@@ -100,6 +107,7 @@ export function registerSchedule(program: Command): void {
     .option('--note <text>', 'household note for the AI meal chooser, an empty string removes it')
     .option('--cooldown <n>', 'cooldown in days')
     .option('--recipients <emails>', 'comma-separated recipient emails')
+    .option('--exclude-proteins <list>', 'main proteins never planned, e.g. "veprove, vejce"; replaces the whole list, "none" allows every protein')
     .action(async (opts: SetOptions) => {
       const patch: SchedulePatch = {};
       if (opts.send !== undefined) Object.assign(patch, parseSend(opts.send));
@@ -112,8 +120,11 @@ export function registerSchedule(program: Command): void {
       if (opts.note !== undefined) patch.householdNote = opts.note;
       if (opts.cooldown !== undefined) patch.cooldownDays = parseIntOption(opts.cooldown, '--cooldown', 0);
       if (opts.recipients !== undefined) patch.recipients = splitList(opts.recipients);
+      if (opts.excludeProteins !== undefined) {
+        patch.excludedBilkovina = opts.excludeProteins === 'none' ? [] : splitList(opts.excludeProteins).map(protein);
+      }
       if (Object.keys(patch).length === 0) {
-        throw new Error('At least one of --send, --cook, --meals, --novinky-days, --weekday-max, --note, --cooldown, --recipients is required');
+        throw new Error('At least one of --send, --cook, --meals, --novinky-days, --weekday-max, --note, --cooldown, --recipients, --exclude-proteins is required');
       }
       const view = await setSchedule(createDeps(), { patch, actor: cliActor() });
       console.log(view.summary);

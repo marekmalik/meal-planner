@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Deps, AppConfig } from '../../src/ops/types.js';
 import { SECRET_NAME } from '../../src/rohlik/auth.js';
-import { DEFAULT_ALLOWED_BILKOVINA } from '../../src/types.js';
 import type {
   ActionRow,
   AuditEntry,
@@ -41,7 +40,7 @@ export function defaultSettings(): Settings {
     recipients: ['a@example.com', 'b@example.com'],
     pausedUntil: null,
     lastAlertAt: null,
-    allowedBilkovina: [...DEFAULT_ALLOWED_BILKOVINA],
+    excludedBilkovina: [],
     novinky: 'sometimes',
     nextMeals: [],
   };

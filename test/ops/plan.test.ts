@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { previewPlan, sendWeek } from '../../src/ops/plan.js';
+import { BILKOVINA } from '../../src/types.js';
 import { makeDeps, type FakeEnv } from '../helpers/fakes.js';
 
 const NOW = '2026-11-03T17:30:00Z'; // Tue 18:30 Prague
@@ -49,7 +50,6 @@ describe('sendWeek with requested meals', () => {
     const { thu, sat } = await items(env);
     expect(thu!.recipeSlug).toBe('chana-masala');
     expect(sat!.recipeSlug).not.toBe('chana-masala');
-    expect(env.repo.settings.allowedBilkovina).toContain(sat!.bilkovina);
     expect(env.repo.settings.nextMeals).toEqual([]);
   });
 
@@ -73,9 +73,9 @@ describe('sendWeek with requested meals', () => {
 });
 
 describe('previewPlan', () => {
-  it('picks only the allowed proteins', async () => {
+  it('never picks an excluded protein', async () => {
     const env = makeDeps({ now: NOW });
-    env.repo.settings.allowedBilkovina = ['bez-masa', 'lusteniny'];
+    env.repo.settings.excludedBilkovina = BILKOVINA.filter((b) => b !== 'bez-masa' && b !== 'lusteniny');
     const previews = await previewPlan(env.deps, { weekStart: WEEK, weeks: 2 });
     const picked = previews.flatMap((p) => p.items.map((i) => i.recipe.bilkovina));
     expect(picked).toHaveLength(4);

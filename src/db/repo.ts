@@ -38,9 +38,12 @@ interface SettingsRow {
   recipients: string[];
   paused_until: string | null;
   last_alert_at: string | null;
-  allowed_bilkovina: string[];
+  // Read only until the excluded_proteins migration is applied.
+  allowed_bilkovina?: string[];
   novinky: string;
   next_meals: string[];
+  // Missing until the excluded_proteins migration is applied.
+  excluded_bilkovina?: string[];
   // Missing until the flexible_meals migration is applied.
   meals?: unknown;
   novinky_days?: string[];
@@ -116,6 +119,17 @@ function mealsFromRow(value: unknown): PlannedMeal[] | null {
   return meals.length > 0 ? meals.map(({ day, category }) => ({ day, category })) : null;
 }
 
+/** What the allowed list held before households could exclude proteins; nobody chose it, so it excludes nothing. */
+const ORIGINAL_ALLOWED = ['kure', 'hovezi', 'veprove', 'ryba', 'morske-plody', 'kruta', 'kachna', 'husa', 'kralik'];
+
+/** Excluded proteins of a settings row; before the migration they follow from the allowed list by the same rules as in it. */
+export function excludedFromRow(r: Pick<SettingsRow, 'excluded_bilkovina' | 'allowed_bilkovina'>): Bilkovina[] {
+  if (r.excluded_bilkovina) return BILKOVINA.filter((b) => r.excluded_bilkovina!.includes(b));
+  const allowed = new Set(r.allowed_bilkovina ?? ORIGINAL_ALLOWED);
+  if (allowed.size === ORIGINAL_ALLOWED.length && ORIGINAL_ALLOWED.every((b) => allowed.has(b))) return [];
+  return BILKOVINA.filter((b) => !allowed.has(b) && !(b === 'syr' && allowed.has('bez-masa')));
+}
+
 function settingsFromRow(r: SettingsRow): Settings {
   const meals = mealsFromRow(r.meals);
   return {
@@ -128,7 +142,7 @@ function settingsFromRow(r: SettingsRow): Settings {
     recipients: r.recipients,
     pausedUntil: r.paused_until === null ? null : isoDate(r.paused_until),
     lastAlertAt: isoTsOrNull(r.last_alert_at),
-    allowedBilkovina: BILKOVINA.filter((b) => r.allowed_bilkovina.includes(b)),
+    excludedBilkovina: excludedFromRow(r),
     novinky: (NOVINKY_MODES as readonly string[]).includes(r.novinky) ? (r.novinky as NovinkyMode) : 'sometimes',
     novinkyDays: r.novinky_days ? sortDays(r.novinky_days) : [...WEEKEND],
     weekdayMaxMinutes: r.weekday_max_minutes === undefined ? DEFAULT_WEEKDAY_MAX_MINUTES : r.weekday_max_minutes,
@@ -147,7 +161,7 @@ function settingsToRow(patch: Partial<Settings>): Partial<SettingsRow> {
   if (patch.recipients !== undefined) row.recipients = patch.recipients;
   if (patch.pausedUntil !== undefined) row.paused_until = patch.pausedUntil;
   if (patch.lastAlertAt !== undefined) row.last_alert_at = patch.lastAlertAt;
-  if (patch.allowedBilkovina !== undefined) row.allowed_bilkovina = patch.allowedBilkovina;
+  if (patch.excludedBilkovina !== undefined) row.excluded_bilkovina = patch.excludedBilkovina;
   if (patch.novinky !== undefined) row.novinky = patch.novinky;
   if (patch.meals !== undefined) row.meals = patch.meals;
   if (patch.novinkyDays !== undefined) row.novinky_days = sortDays(patch.novinkyDays);

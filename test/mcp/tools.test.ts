@@ -287,7 +287,7 @@ describe('MCP tools', () => {
     expect(textOf(result)).toBe('Week 2026-10-26 (sent): thu — nothing cooked; sat — Guláš.');
   });
 
-  it('set_schedule maps allowed proteins and the novinky mode', async () => {
+  it('set_schedule maps excluded proteins and the novinky mode', async () => {
     vi.mocked(ops.setSchedule).mockResolvedValue({
       sendDay: 'tue',
       sendHour: 18,
@@ -301,7 +301,7 @@ describe('MCP tools', () => {
       recipients: [],
       pausedUntil: null,
       lastAlertAt: null,
-      allowedBilkovina: ['kure', 'bez-masa'],
+      excludedBilkovina: ['veprove', 'vejce'],
       novinky: 'none',
       nextMeals: ['chana-masala'],
       summary: '',
@@ -309,13 +309,13 @@ describe('MCP tools', () => {
     });
     const result = await client.callTool({
       name: 'set_schedule',
-      arguments: { allowed_proteins: ['kure', 'bez-masa'], novinky: 'none' },
+      arguments: { excluded_proteins: ['veprove', 'vejce'], novinky: 'none' },
     });
     expect(ops.setSchedule).toHaveBeenCalledWith(deps, {
-      patch: { allowedBilkovina: ['kure', 'bez-masa'], novinky: 'none' },
+      patch: { excludedBilkovina: ['veprove', 'vejce'], novinky: 'none' },
       actor: { kind: 'mcp', id: 'marek' },
     });
-    expect(textOf(result)).toContain('Allowed proteins: kure, bez-masa. New recipes: none. Requested next: chana-masala.');
+    expect(textOf(result)).toContain('Excluded proteins: veprove, vejce. New recipes: none. Requested next: chana-masala.');
   });
 
   it('get_recipe_style returns the style guide and template', async () => {
@@ -389,7 +389,7 @@ describe('MCP tools', () => {
       recipients: [],
       pausedUntil: null,
       lastAlertAt: null,
-      allowedBilkovina: ['kure'],
+      excludedBilkovina: [],
       novinky: 'sometimes',
       nextMeals: [],
       summary: '',
@@ -417,7 +417,7 @@ describe('MCP tools', () => {
     });
     expect(textOf(result)).toBe(
       'Email sun 18:00 for the next week, meals mon polevka + hlavni-jidlo, tue 2× hlavni-jidlo, cooldown 14 days, recipients none. ' +
-        'Allowed proteins: kure. New recipes: sometimes. New recipe days: fri, sat. No weekday time limit. Household note: no nuts. ' +
+        'Excluded proteins: none. New recipes: sometimes. New recipe days: fri, sat. No weekday time limit. Household note: no nuts. ' +
         'Next email: 2026-11-01T17:00:00.000Z. ' +
         'Warning: only 1 usable polevka recipes for 2 meals a week, so dishes repeat within a week.',
     );

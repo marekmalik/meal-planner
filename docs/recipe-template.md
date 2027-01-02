@@ -53,7 +53,7 @@ Each category allows only its own keys; any other key is a lint error (`field <k
 | `stav` | The weekly plan picks only `overeno` and `novinka`, never `archiv`. Settings decide how often and on which days a `novinka` is planned. |
 | `porce` | Shown in the email. |
 | `cas_min` | Shown in the email. On weekdays the plan prefers dishes within the time limit from the settings, 45 minutes by default. |
-| `bilkovina` | Decides whether the settings allow a main dish, and keeps the same protein from repeating in a week when there are enough recipes. |
+| `bilkovina` | The plan leaves out main dishes with a protein excluded in the settings. It also keeps the same protein from repeating in a week when there are enough recipes. |
 | `omacka` | Keeps the same sauce from repeating in a week when there are enough recipes. |
 | `priprava`, `kuchyne`, `stitky` | Given to the AI that picks the most varied week. The fixed rules do not use them. |
 | `nakup` | Fills the Rohlík cart. Without it the dish has no cart button in the email. The AI also sees the items that are not `spiz`. |

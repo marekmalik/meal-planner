@@ -33,7 +33,7 @@ const view = {
   recipients: ['a@example.com'],
   pausedUntil: null,
   lastAlertAt: null,
-  allowedBilkovina: ['kure', 'hovezi'],
+  excludedBilkovina: ['veprove', 'vejce'],
   novinky: 'sometimes',
   nextMeals: [],
   summary: 'středa 19:00, vaří se čtvrtek a sobota',
@@ -132,6 +132,17 @@ describe('schedule set', () => {
     expect(logs).toEqual([view.summary, 'warning: 1 usable polevka recipes for 2 meals a week']);
   });
 
+  it('parses --exclude-proteins, where none allows every protein', async () => {
+    vi.mocked(ops.setSchedule).mockResolvedValue(view as never);
+    await run('schedule', 'set', '--exclude-proteins', 'veprove, vejce');
+    await run('schedule', 'set', '--exclude-proteins', 'none');
+    expect(vi.mocked(ops.setSchedule).mock.calls.map((c) => c[1].patch)).toEqual([
+      { excludedBilkovina: ['veprove', 'vejce'] },
+      { excludedBilkovina: [] },
+    ]);
+    await expect(run('schedule', 'set', '--exclude-proteins', 'pork')).rejects.toThrow('Unknown protein "pork"');
+  });
+
   it('rejects a malformed --meals entry and an unknown category', async () => {
     await expect(run('schedule', 'set', '--meals', 'po')).rejects.toThrow(
       'Invalid --meals entry "po" (expected "<day> <category>[+<category>]")',
@@ -149,6 +160,7 @@ describe('schedule show/pause/resume', () => {
     await run('schedule', 'show');
     expect(logs).toContain(`summary: ${view.summary}`);
     expect(logs).toContain('cookDays: thu, sat');
+    expect(logs).toContain('excludedBilkovina: veprove, vejce');
   });
 
   it('shows the meals, new recipe days, weekday limit and note', async () => {

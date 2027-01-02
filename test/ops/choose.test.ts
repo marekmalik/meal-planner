@@ -4,7 +4,7 @@ import { chooseWeek } from '../../src/ops/choose.js';
 import { plannable } from '../../src/ops/common.js';
 import { rerollDay } from '../../src/ops/reroll.js';
 import { runTick } from '../../src/ops/tick.js';
-import { DEFAULT_ALLOWED_BILKOVINA, type HistoryEntry, type MealChoiceRequest, type MealChooser } from '../../src/types.js';
+import { type HistoryEntry, type MealChoiceRequest, type MealChooser } from '../../src/types.js';
 import { makeDeps, samplePool } from '../helpers/fakes.js';
 
 const pool = samplePool();
@@ -18,7 +18,7 @@ const lastSat: HistoryEntry = {
   stav: 'overeno',
 };
 const input = (over: Partial<RotationInput> = {}): RotationInput => ({
-  candidates: pool.filter((r) => plannable(r, { allowedBilkovina: [...DEFAULT_ALLOWED_BILKOVINA] })),
+  candidates: pool.filter((r) => plannable(r, { excludedBilkovina: [] })),
   history: [lastSat],
   weekStart: '2026-11-02',
   days: ['thu', 'sat'],

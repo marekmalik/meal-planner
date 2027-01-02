@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { getSchedule, pause, resume, setSchedule } from '../../src/ops/schedule.js';
+import { BILKOVINA } from '../../src/types.js';
 import { makeDeps } from '../helpers/fakes.js';
 
 const actor = { kind: 'mcp' as const, id: 'marek' };
-const PREFS = ', povoleno: kure, hovezi, veprove, ryba, morske-plody, kruta, kachna, husa, kralik, novinky: občas';
+const PREFS = ', všechny bílkoviny, novinky: občas';
 
 describe('schedule', () => {
   it('renders the Czech summary and the next send time', async () => {
@@ -50,27 +51,35 @@ describe('schedule', () => {
     expect(s.pausedUntil).toBe('2026-11-22');
   });
 
-  it('saves allowed proteins in BILKOVINA order and the novinky mode', async () => {
+  it('saves excluded proteins in BILKOVINA order and the novinky mode', async () => {
     const env = makeDeps({ now: '2026-11-03T10:00:00Z' });
     env.repo.settings.nextMeals = ['chana-masala', 'creamy-garlic-chicken'];
-    const s = await setSchedule(env.deps, { patch: { allowedBilkovina: ['bez-masa', 'kure', 'lusteniny'], novinky: 'often' }, actor });
-    expect(s.allowedBilkovina).toEqual(['kure', 'lusteniny', 'bez-masa']);
+    const s = await setSchedule(env.deps, { patch: { excludedBilkovina: ['bez-masa', 'kure', 'syr'], novinky: 'often' }, actor });
+    expect(s.excludedBilkovina).toEqual(['kure', 'syr', 'bez-masa']);
     expect(s.novinky).toBe('often');
     expect(s.summary).toBe(
-      'úterý 18:00, vaří se čtvrtek a sobota, povoleno: kure, lusteniny, bez-masa, novinky: častěji, na přání: chana-masala, creamy-garlic-chicken',
+      'úterý 18:00, vaří se čtvrtek a sobota, vynechané bílkoviny: kuře, sýr, bez výrazné bílkoviny, novinky: častěji, na přání: chana-masala, creamy-garlic-chicken',
     );
   });
 
-  it('rejects an empty, duplicate or unknown protein list and an unknown mode', async () => {
+  it('allows every protein again with an empty list', async () => {
     const env = makeDeps();
-    await expect(setSchedule(env.deps, { patch: { allowedBilkovina: [] }, actor })).rejects.toMatchObject({ code: 'invalid' });
-    await expect(setSchedule(env.deps, { patch: { allowedBilkovina: ['kure', 'kure'] }, actor })).rejects.toMatchObject({
+    env.repo.settings.excludedBilkovina = ['veprove'];
+    const s = await setSchedule(env.deps, { patch: { excludedBilkovina: [] }, actor });
+    expect(s.excludedBilkovina).toEqual([]);
+    expect(s.summary).toContain('všechny bílkoviny');
+  });
+
+  it('rejects a duplicate, unknown or complete protein list and an unknown mode', async () => {
+    const env = makeDeps();
+    await expect(setSchedule(env.deps, { patch: { excludedBilkovina: [...BILKOVINA] }, actor })).rejects.toMatchObject({ code: 'invalid' });
+    await expect(setSchedule(env.deps, { patch: { excludedBilkovina: ['kure', 'kure'] }, actor })).rejects.toMatchObject({
       code: 'invalid',
     });
     await expect(
-      setSchedule(env.deps, { patch: { allowedBilkovina: ['kure', 'jednorozec' as never] }, actor }),
+      setSchedule(env.deps, { patch: { excludedBilkovina: ['kure', 'jednorozec' as never] }, actor }),
     ).rejects.toMatchObject({ code: 'invalid' });
     await expect(setSchedule(env.deps, { patch: { novinky: 'always' as never }, actor })).rejects.toMatchObject({ code: 'invalid' });
-    expect(env.repo.settings.allowedBilkovina).toHaveLength(9);
+    expect(env.repo.settings.excludedBilkovina).toEqual([]);
   });
 });
