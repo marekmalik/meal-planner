@@ -91,7 +91,7 @@ describe('lintRecipe', () => {
 
   it('reports a file outside a category folder without schema errors', () => {
     expect(messages(recipe({ ...VALID, foo: 'bar' }), 'recepty/kure.md')).toEqual([
-      'error: recipe must be inside a category folder (hlavni-jidla, polevky, snidane-a-svaciny, salaty, napoje)',
+      'error: recipe must be inside a category folder (hlavni-jidla, polevky, salaty, napoje, snidane, svaciny-a-chutovky, prilohy, sladka-jidla-a-dezerty, peceni, vanoce-a-svatky, zavarovani-a-dochucovadla)',
     ]);
   });
 

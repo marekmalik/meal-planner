@@ -36,13 +36,21 @@ Create a GitHub repository, private if you like, with a `main` branch and this l
 
 ```text
 recepty/
-  hlavni-jidla/      main dishes
-  polevky/           soups
-  snidane-a-svaciny/ breakfasts and snacks
-  salaty/            salads
-  napoje/            drinks
-  _img/              pictures
+  snidane/                    breakfasts
+  svaciny-a-chutovky/         snacks, spreads and appetizers
+  polevky/                    soups
+  hlavni-jidla/               main dishes
+  prilohy/                    side dishes
+  salaty/                     salads
+  sladka-jidla-a-dezerty/     sweet dishes and desserts
+  peceni/                     sweet and savory baking
+  vanoce-a-svatky/            Christmas and Easter dishes
+  napoje/                     drinks
+  zavarovani-a-dochucovadla/  preserves, sauces and seasonings
+  _img/                       pictures
 ```
+
+The folder decides the category of a recipe. [docs/recipe-template.md](docs/recipe-template.md) says which dish goes where. You can describe a category in an `_index.md` in its folder, and the app does not treat that file as a recipe.
 
 Each recipe is one Markdown file. Copy the header from [docs/recipe-template.md](docs/recipe-template.md), or start from the samples in [test/fixtures/recepty](test/fixtures/recepty). To check your files, run `npm run mp -- lint --path <folder>`.
 
@@ -106,7 +114,7 @@ For example:
 
 | Setting | At first | What you can choose |
 |---|---|---|
-| Meals | one main dish on Thursday and Saturday | up to 4 a day and 28 a week, from main dishes, soups, breakfasts and snacks, salads and drinks |
+| Meals | one main dish on Thursday and Saturday | up to 4 a day and 28 a week, from breakfasts, snacks, soups, main dishes, side dishes, salads, desserts, baking, holiday dishes, drinks, and preserves and sauces |
 | Email | Tuesday 18:00 | any day and time. When the day is not before the first meal of the week, the email plans the next week |
 | Repeating a dish | after 14 days at the earliest | 0 to 60 days |
 | Proteins in main dishes | meat and fish | any, including vegetarian |

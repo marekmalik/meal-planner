@@ -3,7 +3,7 @@ import {
 } from '../core/week.js';
 import { rotationReady } from '../recipes/schema.js';
 import {
-  CATEGORY_CS, DAYS, DEFAULT_CATEGORY,
+  CATEGORY_CS, DAYS, DEFAULT_CATEGORY, categoryAccepts,
   type ActionTarget, type Day, type Plan, type PlanItem, type Recipe, type RecipeTyp, type Settings, type SlotKey,
 } from '../types.js';
 import type { Deps } from './types.js';
@@ -80,8 +80,8 @@ export async function activeWeek(deps: Deps, target?: ActionTarget): Promise<str
  * not planned at all falls back to the first main dish, then to any meal. Null = wait for a later week.
  */
 export function takeMeal<T extends { category: RecipeTyp }>(recipe: Recipe, free: T[], planned: ReadonlySet<RecipeTyp>): T | null {
-  let i = free.findIndex((m) => m.category === recipe.typ);
-  if (i < 0 && !(recipe.typ !== null && planned.has(recipe.typ))) {
+  let i = free.findIndex((m) => categoryAccepts(m.category, recipe.typ));
+  if (i < 0 && ![...planned].some((c) => categoryAccepts(c, recipe.typ))) {
     i = Math.max(0, free.findIndex((m) => m.category === DEFAULT_CATEGORY));
   }
   return i < 0 ? null : (free.splice(i, 1)[0] ?? null);

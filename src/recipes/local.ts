@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { parseRecipe } from './parse.js';
+import { isRecipeFile, parseRecipe } from './parse.js';
 import { CATEGORY_DIR, RECIPE_TYP } from '../types.js';
 import type { Recipe, RecipeSource } from '../types.js';
 
@@ -13,7 +13,7 @@ async function mdNames(dir: string, optional: boolean): Promise<string[] | null>
     throw e;
   }
   return entries
-    .filter((e) => e.isFile() && e.name.endsWith('.md'))
+    .filter((e) => e.isFile() && isRecipeFile(e.name))
     .map((e) => e.name)
     .sort();
 }

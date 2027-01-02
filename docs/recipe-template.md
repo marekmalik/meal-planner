@@ -8,11 +8,37 @@ Each recipe lives in the folder of its category: `recepty/<folder>/<slug>.md`. T
 
 | Category | Folder |
 |---|---|
-| `hlavni-jidlo` | `recepty/hlavni-jidla/` |
+| `snidane` | `recepty/snidane/` |
+| `svacina` | `recepty/svaciny-a-chutovky/` |
 | `polevka` | `recepty/polevky/` |
-| `snidane-a-svacina` | `recepty/snidane-a-svaciny/` |
+| `hlavni-jidlo` | `recepty/hlavni-jidla/` |
+| `priloha` | `recepty/prilohy/` |
 | `salat` | `recepty/salaty/` |
+| `dezert` | `recepty/sladka-jidla-a-dezerty/` |
+| `peceni` | `recepty/peceni/` |
+| `svatky` | `recepty/vanoce-a-svatky/` |
 | `napoj` | `recepty/napoje/` |
+| `zavarenina` | `recepty/zavarovani-a-dochucovadla/` |
+
+An older repository can keep breakfasts and snacks together in `recepty/snidane-a-svaciny/`. The app still reads that folder, but new recipes do not go there.
+
+A category folder can hold an `_index.md` that describes what belongs there. The app does not treat it as a recipe.
+
+## Which category
+
+Ask these questions in order. The first yes decides. The cuisine and the diet never do.
+
+1. Is it made almost only for Christmas or Easter, such as Christmas cookies or vánočka? It is `svatky`.
+2. Is it a drink, or a syrup for one? It is `napoj`.
+3. Is it a preserve or something added to other food, such as jam, pesto, a dressing or a spice mix? It is `zavarenina`. A sauce eaten as a whole meal is `hlavni-jidlo`.
+4. Is it bread or a sweet or savory bake from dough or batter that is eaten by the piece and keeps for days? It is `peceni`. Roasted meat is not.
+5. Is it usually made in the morning, such as porridge, eggs, waffles or American pancakes? It is `snidane`.
+6. Is it a soup or a stock, even a filling one? It is `polevka`.
+7. Is it a salad, even a filling one with meat? It is `salat`.
+8. Is it usually served next to a main dish, such as rice, mash, fries or naan? It is `priloha`.
+9. Is it a spread, a dip or a small bite, even a sweet one? It is `svacina`.
+10. Is it a sweet dish or a dessert eaten from a plate or with a spoon, such as thin pancakes, fruit dumplings, a crumble or an unbaked cake? It is `dezert`.
+11. Everything else eaten for lunch or dinner is `hlavni-jidlo`.
 
 Images go in `recepty/_img/` and are linked from the end of the body as `![](../_img/<slug>.png)`.
 
@@ -58,7 +84,9 @@ nakup_hash:            # optional; written by mp enrich
 ---
 ```
 
-### `snidane-a-svacina` (`recepty/snidane-a-svaciny/`)
+### `snidane`, `svacina`, `priloha`, `dezert`, `peceni` and `zavarenina`
+
+These categories share one header.
 
 ```yaml
 ---
@@ -82,6 +110,24 @@ stav: novinka          # required; overeno | novinka | archiv
 porce: 4               # required; positive integer
 cas_min: 30            # optional; total time in minutes
 bilkovina: kure        # optional; kure | hovezi | veprove | ryba | morske-plody | kruta | kachna | husa | kralik | lusteniny | vejce | tofu | bez-masa
+kuchyne:               # optional; free text
+zdroj:                 # optional; source URL
+stitky: []             # optional; e.g. [rychle, pro-hosty]
+nakup:                 # optional; "query | amount | flags"; amount in g, kg, ml, l or ks; flags: spiz (pantry, never added to the cart), nebio (do not prefer BIO)
+  - "kuřecí prsa | 500 g"
+  - "sůl jemná | spiz"
+nakup_hash:            # optional; written by mp enrich
+---
+```
+
+### `svatky` (`recepty/vanoce-a-svatky/`)
+
+```yaml
+---
+stav: novinka          # required; overeno | novinka | archiv
+porce: 4               # required; positive integer
+cas_min: 30            # optional; total time in minutes
+bilkovina: ryba        # optional; the same values as in hlavni-jidlo
 kuchyne:               # optional; free text
 zdroj:                 # optional; source URL
 stitky: []             # optional; e.g. [rychle, pro-hosty]

@@ -137,7 +137,7 @@ describe('schedule set', () => {
       'Invalid --meals entry "po" (expected "<day> <category>[+<category>]")',
     );
     await expect(run('schedule', 'set', '--meals', 'po pizza')).rejects.toThrow(
-      'Unknown category "pizza" (one of hlavni-jidlo, polevka, snidane-a-svacina, salat, napoj)',
+      'Unknown category "pizza" (one of hlavni-jidlo, polevka, snidane-a-svacina, salat, napoj, snidane, svacina, priloha, dezert, peceni, svatky, zavarenina)',
     );
     expect(ops.setSchedule).not.toHaveBeenCalled();
   });

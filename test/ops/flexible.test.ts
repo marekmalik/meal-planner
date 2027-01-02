@@ -97,6 +97,39 @@ describe('planning any meals of a week', () => {
     expect(items[4]!.recipeSlug).not.toBe(items[5]!.recipeSlug);
   });
 
+  it('fills saved breakfasts and snacks from the two categories they were split into', async () => {
+    const env = makeDeps({ now: NOW, recipes: [...mains(5), ...others('snidane', 1), ...others('svacina', 1), ...others('dezert', 3)] });
+    plan(env, [main('thu'), { day: 'sat', category: 'snidane-a-svacina' }, { day: 'sun', category: 'snidane-a-svacina' }]);
+    await send(env);
+    const items = (await current(env)).filter((i) => i.category === 'snidane-a-svacina');
+    expect(items.map((i) => i.recipeSlug).sort()).toEqual(['snidane-0', 'svacina-0']);
+  });
+
+  it('gives a requested breakfast to a saved breakfast and snack meal', async () => {
+    const env = makeDeps({ now: NOW, recipes: [...mains(5), ...others('snidane', 4)] });
+    plan(env, [main('thu'), { day: 'sat', category: 'snidane-a-svacina' }]);
+    await setNextMeals(env.deps, { slugs: ['snidane-2'], actor });
+    await send(env);
+    expect(bySlot(await current(env))['sat-1']).toBe('snidane-2');
+  });
+
+  it('plans the new categories in the order of the day', async () => {
+    const env = makeDeps({ now: NOW, recipes: [...mains(5), ...others('snidane', 2), ...others('priloha', 2), ...others('dezert', 2)] });
+    await setSchedule(env.deps, {
+      patch: { meals: (['dezert', 'priloha', 'hlavni-jidlo', 'snidane'] as const).map((category) => ({ day: 'sat' as const, category })) },
+      actor,
+    });
+    await send(env);
+    expect((await current(env)).map((i) => i.category)).toEqual(['snidane', 'hlavni-jidlo', 'priloha', 'dezert']);
+  });
+
+  it('refuses the old breakfast category together with the new ones', async () => {
+    const env = makeDeps({ now: NOW, recipes: [...mains(5), ...others('snidane', 2), ...others('svacina', 2)] });
+    await expect(
+      setSchedule(env.deps, { patch: { meals: [{ day: 'sat', category: 'snidane-a-svacina' }, { day: 'sun', category: 'svacina' }] }, actor }),
+    ).rejects.toThrow('Plan either snidane-a-svacina, or snidane and svacina, not both');
+  });
+
   it('sends the next week on Sunday over the turn of the year', async () => {
     const env = makeDeps({ now: '2027-01-03T17:30:00Z', recipes: mains(30) });
     env.repo.settings.sendDay = 'sun';

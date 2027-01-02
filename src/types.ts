@@ -14,13 +14,26 @@ export const MAX_MEALS_PER_DAY = 4;
 export const MAX_MEALS_PER_WEEK = DAYS.length * MAX_MEALS_PER_DAY;
 
 /** Recipe category. Defined by the folder a recipe lives in, never by frontmatter. */
-export const RECIPE_TYP = ['hlavni-jidlo', 'polevka', 'snidane-a-svacina', 'salat', 'napoj'] as const;
+export const RECIPE_TYP = [
+  'hlavni-jidlo', 'polevka', 'snidane-a-svacina', 'salat', 'napoj',
+  'snidane', 'svacina', 'priloha', 'dezert', 'peceni', 'svatky', 'zavarenina',
+] as const;
 export const RECIPE_STAV = ['overeno', 'novinka', 'archiv'] as const;
 export const BILKOVINA = ['kure', 'hovezi', 'veprove', 'ryba', 'morske-plody', 'kruta', 'kachna', 'husa', 'kralik', 'lusteniny', 'vejce', 'tofu', 'bez-masa'] as const;
 export const OMACKA = ['smetanova', 'rajcatova', 'kokosova', 'vyvarova', 'asijska', 'olejova', 'bez-omacky', 'jina'] as const;
 export const PRIPRAVA = ['panev', 'hrnec', 'trouba', 'pomaly-hrnec', 'wok', 'bez-vareni'] as const;
 
 export type RecipeTyp = (typeof RECIPE_TYP)[number];
+
+/** Breakfasts and snacks in one category, from before they were split. Saved settings, past plans and older recipe repositories still use it. */
+export const LEGACY_BREAKFAST = 'snidane-a-svacina' satisfies RecipeTyp;
+/** Categories a recipe can be added or moved to. */
+export const NEW_RECIPE_TYP = RECIPE_TYP.filter((t): t is Exclude<RecipeTyp, typeof LEGACY_BREAKFAST> => t !== LEGACY_BREAKFAST);
+
+/** Whether a meal planned in `category` can be a recipe of `typ`. */
+export function categoryAccepts(category: RecipeTyp | null, typ: RecipeTyp | null): boolean {
+  return category === typ || (category === LEGACY_BREAKFAST && (typ === 'snidane' || typ === 'svacina'));
+}
 export type RecipeStav = (typeof RECIPE_STAV)[number];
 export type Bilkovina = (typeof BILKOVINA)[number];
 
@@ -39,6 +52,13 @@ export const CATEGORY_CS: Record<RecipeTyp, string> = {
   'snidane-a-svacina': 'snídaně a svačina',
   salat: 'salát',
   napoj: 'nápoj',
+  snidane: 'snídaně',
+  svacina: 'svačina',
+  priloha: 'příloha',
+  dezert: 'sladké jídlo',
+  peceni: 'pečení',
+  svatky: 'sváteční jídlo',
+  zavarenina: 'zásoba do spíže',
 };
 
 export const DEFAULT_CATEGORY: RecipeTyp = 'hlavni-jidlo';
@@ -57,6 +77,13 @@ export const CATEGORY_DIR: Record<RecipeTyp, string> = {
   'snidane-a-svacina': 'snidane-a-svaciny',
   salat: 'salaty',
   napoj: 'napoje',
+  snidane: 'snidane',
+  svacina: 'svaciny-a-chutovky',
+  priloha: 'prilohy',
+  dezert: 'sladka-jidla-a-dezerty',
+  peceni: 'peceni',
+  svatky: 'vanoce-a-svatky',
+  zavarenina: 'zavarovani-a-dochucovadla',
 };
 
 /** Shared image folder under the recipes dir; recipes link images as `../_img/<file>`. */
@@ -72,6 +99,13 @@ export const CATEGORY_FIELDS: Record<RecipeTyp, { required: readonly string[]; o
   'snidane-a-svacina': { required: ['stav', 'porce'], optional: ['cas_min', 'zdroj', 'stitky', 'nakup', 'nakup_hash'] },
   salat: { required: ['stav', 'porce'], optional: ['cas_min', 'bilkovina', 'kuchyne', 'zdroj', 'stitky', 'nakup', 'nakup_hash'] },
   napoj: { required: ['stav', 'porce'], optional: ['zdroj', 'stitky'] },
+  snidane: { required: ['stav', 'porce'], optional: ['cas_min', 'zdroj', 'stitky', 'nakup', 'nakup_hash'] },
+  svacina: { required: ['stav', 'porce'], optional: ['cas_min', 'zdroj', 'stitky', 'nakup', 'nakup_hash'] },
+  priloha: { required: ['stav', 'porce'], optional: ['cas_min', 'zdroj', 'stitky', 'nakup', 'nakup_hash'] },
+  dezert: { required: ['stav', 'porce'], optional: ['cas_min', 'zdroj', 'stitky', 'nakup', 'nakup_hash'] },
+  peceni: { required: ['stav', 'porce'], optional: ['cas_min', 'zdroj', 'stitky', 'nakup', 'nakup_hash'] },
+  svatky: { required: ['stav', 'porce'], optional: ['cas_min', 'bilkovina', 'kuchyne', 'zdroj', 'stitky', 'nakup', 'nakup_hash'] },
+  zavarenina: { required: ['stav', 'porce'], optional: ['cas_min', 'zdroj', 'stitky', 'nakup', 'nakup_hash'] },
 };
 
 /** One shopping item, parsed from the string "query | amount | flags". */
@@ -88,7 +122,7 @@ export interface NakupItem {
 
 export interface Recipe {
   slug: string;
-  /** Path in the repo, e.g. `recepty/snidane-a-svaciny/palacinky.md`. */
+  /** Path in the repo, e.g. `recepty/hlavni-jidla/kure-na-paprice.md`. */
   path: string;
   /** Text of the first `# ` heading, otherwise the slug. */
   title: string;
