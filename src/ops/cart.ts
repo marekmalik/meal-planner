@@ -1,3 +1,4 @@
+import { parsePantry } from '../recipes/pantry.js';
 import { buildCart, candidatesFor, ingredientKey, mergeItems, rulesSuggestion, searchQueries, summarize } from '../rohlik/matching.js';
 import {
   DEFAULT_CATEGORY,
@@ -13,6 +14,27 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** The pantry list as it is now: GitHub marks the recipes by it only after a while. Empty when there is none or it cannot be read. */
+async function pantryKeys(deps: Deps): Promise<Set<string>> {
+  try {
+    const raw = await deps.recipes.pantry?.();
+    return raw === null || raw === undefined ? new Set() : new Set(parsePantry(raw).map(ingredientKey));
+  } catch (err) {
+    console.error('cart: pantry list failed:', errorMessage(err));
+    return new Set();
+  }
+}
+
+/** Best effort: the shopping is done, so a failed record must not fail it. */
+async function recordBought(deps: Deps, items: { query: string; productId: number; productName: string }[]): Promise<void> {
+  if (items.length === 0) return;
+  try {
+    await deps.repo.recordBought(items);
+  } catch (err) {
+    console.error('cart: bought items not recorded:', errorMessage(err));
+  }
+}
+
 /** Recipe nakup entries for the plan items the target covers. */
 export async function planEntries(
   deps: Deps,
@@ -23,6 +45,7 @@ export async function planEntries(
   if (items.length === 0 && target !== 'all') throw new OpError('invalid', `${target} is not a cooking day in this plan`);
 
   const bySlug = await recipesBySlug(deps);
+  const pantry = await pantryKeys(deps);
   const entries: { item: NakupItem; recipeSlug: string }[] = [];
   let skipped = 0;
   for (const it of items) {
@@ -36,7 +59,10 @@ export async function planEntries(
       }
       throw new OpError('invalid', `Recipe ${recipe.slug} has no nakup list (run mp enrich)`);
     }
-    for (const n of recipe.nakup) entries.push({ item: n, recipeSlug: recipe.slug });
+    for (const n of recipe.nakup) {
+      const item = !n.spiz && pantry.has(ingredientKey(n.dotaz)) ? { ...n, spiz: true } : n;
+      entries.push({ item, recipeSlug: recipe.slug });
+    }
   }
   if (skipped > 0 && skipped === items.length) throw new OpError('invalid', 'None of these recipes has a nakup list');
   return entries;
@@ -142,6 +168,14 @@ async function fillCart(deps: Deps, entries: { item: NakupItem; recipeSlug: stri
         await deps.repo.setProductPref(l.item.dotaz.toLowerCase(), l.product.productId, l.product.productName);
       }
     }
+    await recordBought(
+      deps,
+      lines.flatMap((l) =>
+        l.status === 'added' && l.product
+          ? [{ query: l.item.dotaz, productId: l.product.productId, productName: l.product.productName }]
+          : [],
+      ),
+    );
     return lines;
   } finally {
     await client.close();
@@ -295,12 +329,13 @@ export async function addProducts(
       } catch (err) {
         throw new OpError('upstream', errorMessage(err));
       }
-      // One-off shopping outside the plan leaves no trace in the remembered choices.
+      // One-off shopping outside the plan is not remembered as a choice.
       if (remember) {
         for (const it of items) {
           await deps.repo.setProductPref(it.query.toLowerCase(), it.productId, it.productName);
         }
       }
+      await recordBought(deps, items.map(({ query, productId, productName }) => ({ query: query.trim(), productId, productName })));
       return { added: items };
     } finally {
       await client.close();
