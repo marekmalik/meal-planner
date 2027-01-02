@@ -1,6 +1,7 @@
 import {
   addDays, DAY_CS, dateOfDay, dayOfKey, joinCs, pragueParts, sendsWeekAhead, slotKey, slotOfKey, sortDays, weekStartOf,
 } from '../core/week.js';
+import { nextBatch, type EmailBatch } from '../core/batch.js';
 import { rotationReady } from '../recipes/schema.js';
 import {
   CATEGORY_CS, DAYS, DEFAULT_CATEGORY, categoryAccepts,
@@ -53,9 +54,22 @@ export function targetWeekStart(deps: Deps, settings: Settings, plan?: Plan | nu
   return w;
 }
 
+/** Every plan of this and the next week; no email plans further ahead. */
+export async function upcomingPlans(deps: Deps): Promise<Plan[]> {
+  const week = weekStartOf(todayPrague(deps));
+  const [current, next] = await Promise.all([deps.repo.getPlansByWeek(week), deps.repo.getPlansByWeek(addDays(week, 7))]);
+  return [...current, ...next];
+}
+
+/** The days the next email covers when the plan comes a few meals at a time. */
+export async function upcomingBatch(deps: Deps, settings: Settings): Promise<EmailBatch | null> {
+  return nextBatch(settings, todayPrague(deps), await upcomingPlans(deps));
+}
+
 /** Week the next email will plan: as targetWeekStart, one week on when an email sent a week ahead is already out. */
 export async function nextTargetWeek(deps: Deps, settings: Settings): Promise<string> {
   const current = weekStartOf(todayPrague(deps));
+  if (settings.mealsPerEmail !== null) return (await upcomingBatch(deps, settings))?.weekStart ?? addDays(current, 7);
   const target = targetWeekStart(deps, settings, await deps.repo.getPlanByWeek(current));
   if (target === current || !sendsWeekAhead(settings)) return target;
   const plan = await deps.repo.getPlanByWeek(target);
@@ -66,7 +80,8 @@ export async function nextTargetWeek(deps: Deps, settings: Settings): Promise<st
 export async function activeWeek(deps: Deps, target?: ActionTarget): Promise<string> {
   const today = todayPrague(deps);
   const current = weekStartOf(today);
-  if (!sendsWeekAhead(await deps.repo.getSettings())) return current;
+  const settings = await deps.repo.getSettings();
+  if (settings.mealsPerEmail === null && !sendsWeekAhead(settings)) return current;
   const next = addDays(current, 7);
   if ((await deps.repo.getPlanByWeek(next))?.status !== 'sent') return current;
   const plan = await deps.repo.getPlanByWeek(current);

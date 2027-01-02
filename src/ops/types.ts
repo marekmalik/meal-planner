@@ -87,6 +87,8 @@ export interface SchedulePatch {
   sendDay?: Day;
   /** Days from the email to the first meal it plans, 1–7. Mutually exclusive with sendDay. */
   sendDaysBefore?: number;
+  /** Meals in one email, 1–28; null = one email for the whole week. A number cannot be combined with sendDay. */
+  mealsPerEmail?: number | null;
   sendHour?: number;
   sendMinute?: number;
   /** Shortcut: one main dish on each of these days; meals of other categories stay. */

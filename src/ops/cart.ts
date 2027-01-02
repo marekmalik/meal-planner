@@ -4,7 +4,7 @@ import {
   type ActionTarget, type CartLine, type CartResult, type NakupItem, type Plan, type RohlikCart, type RohlikClient, type RohlikProduct,
 } from '../types.js';
 import { audited } from './audit.js';
-import { activeWeek, currentItems, itemsForTarget, recipesBySlug } from './common.js';
+import { activeWeek, currentItems, itemsForTarget, recipesBySlug, todayPrague, upcomingPlans } from './common.js';
 import {
   OpError, type Actor, type AddProductsItem, type AddProductsResult, type CartCandidateItem, type CartCandidatesArgs, type CartCandidatesView, type Deps, type ShoppingLine,
 } from './types.js';
@@ -42,7 +42,33 @@ export async function planEntries(
   return entries;
 }
 
-export async function sentPlan(deps: Deps, weekStart?: string, target?: ActionTarget): Promise<Plan> {
+/** Which plan a request is about: one email's own plan, a week, or by default the current one. */
+interface PlanRef {
+  planId?: string;
+  weekStart?: string;
+}
+
+/** With a few meals at a time, "everything" is the newest email that still has a meal ahead; the earlier ones are already bought. */
+async function newestPart(deps: Deps): Promise<Plan | undefined> {
+  if ((await deps.repo.getSettings()).mealsPerEmail === null) return undefined;
+  const today = todayPrague(deps);
+  const first = (p: Plan): string => currentItems(p)[0]?.date ?? '';
+  return (await upcomingPlans(deps))
+    .filter((p) => p.status === 'sent' && currentItems(p).some((i) => i.date >= today))
+    .sort((a, b) => first(a).localeCompare(first(b)))
+    .at(-1);
+}
+
+export async function sentPlan(deps: Deps, { planId, weekStart }: PlanRef, target?: ActionTarget): Promise<Plan> {
+  if (planId !== undefined) {
+    const own = await deps.repo.getPlan(planId);
+    if (!own || own.status !== 'sent') throw new OpError('no_plan', `No sent plan ${planId}`);
+    return own;
+  }
+  if (weekStart === undefined && target === 'all') {
+    const newest = await newestPart(deps);
+    if (newest) return newest;
+  }
   const ws = weekStart ?? (await activeWeek(deps, target));
   const plan = await deps.repo.getPlanByWeek(ws);
   if (!plan || plan.status !== 'sent') throw new OpError('no_plan', `No sent plan for week ${ws}`);
@@ -50,8 +76,8 @@ export async function sentPlan(deps: Deps, weekStart?: string, target?: ActionTa
 }
 
 /** Pantry staples (`spiz`) of the target's recipes, deduplicated by query, in recipe order. */
-export async function pantryItems(deps: Deps, { target, weekStart }: { target: ActionTarget; weekStart?: string }): Promise<string[]> {
-  const entries = await planEntries(deps, await sentPlan(deps, weekStart, target), target);
+export async function pantryItems(deps: Deps, { target, ...ref }: { target: ActionTarget } & PlanRef): Promise<string[]> {
+  const entries = await planEntries(deps, await sentPlan(deps, ref, target), target);
   const seen = new Set<string>();
   const out: string[] = [];
   for (const e of entries) {
@@ -65,10 +91,10 @@ export async function pantryItems(deps: Deps, { target, weekStart }: { target: A
 
 export async function addToCart(
   deps: Deps,
-  { target, weekStart, actor }: { target: ActionTarget; weekStart?: string; actor: Actor },
+  { target, actor, ...ref }: { target: ActionTarget; actor: Actor } & PlanRef,
 ): Promise<CartResult> {
-  return audited(deps, actor, 'add_to_cart', { target, weekStart }, async () => {
-    const entries = await planEntries(deps, await sentPlan(deps, weekStart, target), target);
+  return audited(deps, actor, 'add_to_cart', { target, ...ref }, async () => {
+    const entries = await planEntries(deps, await sentPlan(deps, ref, target), target);
     const lines = await fillCart(deps, entries);
     return { lines, ...summarize(lines) };
   });
@@ -77,10 +103,10 @@ export async function addToCart(
 /** Adds one pantry staple the household ran out of; the query must be a `spiz` item of the target's recipes. */
 export async function addPantryItem(
   deps: Deps,
-  { target, weekStart, dotaz, actor }: { target: ActionTarget; weekStart?: string; dotaz: string; actor: Actor },
+  { target, dotaz, actor, ...ref }: { target: ActionTarget; dotaz: string; actor: Actor } & PlanRef,
 ): Promise<CartLine> {
-  return audited(deps, actor, 'add_pantry_item', { target, weekStart, dotaz }, async () => {
-    const entries = await planEntries(deps, await sentPlan(deps, weekStart, target), target);
+  return audited(deps, actor, 'add_pantry_item', { target, ...ref, dotaz }, async () => {
+    const entries = await planEntries(deps, await sentPlan(deps, ref, target), target);
     const wanted = dotaz.toLowerCase();
     const entry = entries.find((e) => e.item.spiz && e.item.dotaz.toLowerCase() === wanted);
     if (!entry) throw new OpError('not_found', `No pantry item "${dotaz}" in this plan`);
@@ -182,7 +208,7 @@ export async function cartCandidates(deps: Deps, args: CartCandidatesArgs): Prom
   if (sources !== 1) throw new OpError('invalid', 'Pass exactly one of target, recipes or items');
 
   if (target !== undefined) {
-    const plan = await sentPlan(deps, weekStart, target);
+    const plan = await sentPlan(deps, { weekStart }, target);
     const entries = await planEntries(deps, plan, target);
     const view = await candidatesForEntries(deps, entries, includePantry);
     return { source: 'plan', weekStart: plan.weekStart, target, ...view };

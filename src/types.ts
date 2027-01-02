@@ -161,6 +161,8 @@ export interface Settings {
   sendDay: Day;
   /** Days from the email to the first meal it plans; null = the email goes out on sendDay. Read the day through sendDayOf(). */
   sendDaysBefore: number | null;
+  /** Meals in one email, sent sendDaysBefore days before the first of them; null = one email for the whole week. */
+  mealsPerEmail: number | null;
   /** Send hour 0–23, Europe/Prague. */
   sendHour: number;
   /** Send minute 0–59. */
@@ -214,6 +216,8 @@ export interface Plan {
   id: string;
   /** Monday of the cooking week, YYYY-MM-DD. */
   weekStart: string;
+  /** Part of the week, by the number of its first day (1 = Monday); absent or 0 = the whole week. */
+  part?: number;
   createdAt: string;
   updatedAt: string;
   status: PlanStatus;
@@ -277,14 +281,17 @@ export interface Repo {
 
   heartbeat(source: 'pg_cron' | 'vercel' | 'manual'): Promise<void>;
 
+  /** The week's plan; parts that were sent separately are joined into one. */
   getPlanByWeek(weekStart: string): Promise<Plan | null>;
+  /** Every plan of the week, oldest first. */
+  getPlansByWeek(weekStart: string): Promise<Plan[]>;
   getPlan(planId: string): Promise<Plan | null>;
   /**
-   * Claims the week's plan for sending. Inserts a row with status 'sending'; if one exists,
+   * Claims the plan of a week, or of one part of it, for sending. Inserts a row with status 'sending'; if one exists,
    * takes it over only when it is 'failed' or 'sending' older than 15 minutes (its items are deleted).
    * Returns claimed=false when someone else holds the plan or it is already 'sent'/'skipped'.
    */
-  claimPlan(weekStart: string): Promise<{ plan: Plan; claimed: boolean }>;
+  claimPlan(weekStart: string, part?: number): Promise<{ plan: Plan; claimed: boolean }>;
   addPlanItems(planId: string, items: NewPlanItem[]): Promise<PlanItem[]>;
   /** Inserts the new item and marks the old one replaced_by. Fails when the old one is already replaced. */
   replacePlanItem(oldItemId: string, item: NewPlanItem): Promise<PlanItem>;

@@ -291,6 +291,7 @@ describe('MCP tools', () => {
     vi.mocked(ops.setSchedule).mockResolvedValue({
       sendDay: 'tue',
       sendDaysBefore: null,
+      mealsPerEmail: null,
       sendHour: 18,
       sendMinute: 0,
       cookDays: ['thu', 'sat'],
@@ -317,6 +318,20 @@ describe('MCP tools', () => {
       actor: { kind: 'mcp', id: 'marek' },
     });
     expect(textOf(result)).toContain('Excluded proteins: veprove, vejce. New recipes: none. Requested next: chana-masala.');
+  });
+
+  it('set_schedule maps the meals per email and the days before, and refuses numbers out of range', async () => {
+    vi.mocked(ops.setSchedule).mockRejectedValue(new Error('stop'));
+    await client.callTool({ name: 'set_schedule', arguments: { meals_per_email: 2, send_days_before: 3 } });
+    await client.callTool({ name: 'set_schedule', arguments: { meals_per_email: null } });
+    expect(vi.mocked(ops.setSchedule).mock.calls.map((c) => c[1].patch)).toEqual([
+      { mealsPerEmail: 2, sendDaysBefore: 3 },
+      { mealsPerEmail: null },
+    ]);
+    for (const args of [{ meals_per_email: 0 }, { meals_per_email: 29 }, { send_days_before: 8 }]) {
+      expect((await client.callTool({ name: 'set_schedule', arguments: args })).isError).toBe(true);
+    }
+    expect(ops.setSchedule).toHaveBeenCalledTimes(2);
   });
 
   it('get_recipe_style returns the style guide and template', async () => {
@@ -380,6 +395,7 @@ describe('MCP tools', () => {
     vi.mocked(ops.setSchedule).mockResolvedValue({
       sendDay: 'sun',
       sendDaysBefore: null,
+      mealsPerEmail: null,
       sendHour: 18,
       sendMinute: 0,
       cookDays: ['mon', 'tue'],

@@ -52,9 +52,9 @@ function pantryButtons(actionPath: string, added: string[]): PantryButtons {
 }
 
 /** Best effort: a page without the pantry buttons beats an error page. */
-async function safePantryItems(deps: Deps, target: ActionRow['target'], weekStart: string): Promise<string[]> {
+async function safePantryItems(deps: Deps, target: ActionRow['target'], planId: string): Promise<string[]> {
   try {
-    return await pantryItems(deps, { target, weekStart });
+    return await pantryItems(deps, { target, planId });
   } catch (err) {
     console.error('a: pantry list failed:', errorMessage(err));
     return [];
@@ -98,7 +98,7 @@ async function handle(req: Request): Promise<Response> {
     if (action.usedAt) {
       if (action.kind !== 'cart') return alreadyUsedPage({ kind: action.kind, againPath, cartUrl: CART_URL });
       const plan = await deps.repo.getPlan(action.planId);
-      const items = plan ? await safePantryItems(deps, action.target, plan.weekStart) : [];
+      const items = plan ? await safePantryItems(deps, action.target, plan.id) : [];
       return alreadyUsedPage({
         kind: action.kind,
         againPath,
@@ -138,7 +138,7 @@ async function handle(req: Request): Promise<Response> {
     const actor: Actor = { kind: 'link', id: nonce.slice(0, 8) };
 
     if (action.kind === 'cart') {
-      const result = await addToCart(deps, { target: action.target, weekStart, actor });
+      const result = await addToCart(deps, { target: action.target, planId: plan.id, actor });
       const { added, notFound, pantry, failed } = result;
       await deps.repo.finishAction(nonce, { added, notFound, pantry, failed });
       return cartResultPage(result, { cartUrl: CART_URL, againPath, pantry: pantryButtons(actionPath, []) });
@@ -183,7 +183,7 @@ async function handlePantry(deps: Deps, action: ActionRow, actionPath: string, d
     const plan = await deps.repo.getPlan(action.planId);
     if (!plan) throw new OpError('no_plan', `Plan ${action.planId} not found`);
     const prior = pantryAddedFrom(action.result);
-    const items = await pantryItems(deps, { target: action.target, weekStart: plan.weekStart });
+    const items = await pantryItems(deps, { target: action.target, planId: plan.id });
     if (prior.some((d) => d.toLowerCase() === dotaz.toLowerCase())) {
       return alreadyUsedPage({
         kind: 'cart',
@@ -194,7 +194,7 @@ async function handlePantry(deps: Deps, action: ActionRow, actionPath: string, d
       });
     }
     const actor: Actor = { kind: 'link', id: action.nonce.slice(0, 8) };
-    const line = await addPantryItem(deps, { target: action.target, weekStart: plan.weekStart, dotaz, actor });
+    const line = await addPantryItem(deps, { target: action.target, planId: plan.id, dotaz, actor });
     const added = line.status === 'added' ? [...prior, line.item.dotaz] : prior;
     if (added !== prior) {
       const base = action.result && typeof action.result === 'object' ? action.result : {};

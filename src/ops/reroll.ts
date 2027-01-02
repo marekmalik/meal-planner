@@ -64,8 +64,8 @@ export async function rerollDay(
       throw err;
     }
 
-    const reloaded = await deps.repo.getPlan(plan.id);
-    if (!reloaded) throw new Error(`Plan ${plan.id} disappeared`);
+    const reloaded = await deps.repo.getPlan(item.planId);
+    if (!reloaded) throw new Error(`Plan ${item.planId} disappeared`);
     await sendPlanEmail(deps, reloaded, { isUpdate: true, changedKey: key });
     return getWeekPlan(deps, { weekStart: ws });
   });

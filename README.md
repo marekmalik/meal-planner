@@ -109,6 +109,7 @@ For example:
 - "On Saturday plan a soup, a main dish and a salad."
 - "Send the plan on Sunday at 17:00 for the next week."
 - "Send the plan two days before the first meal."
+- "Always send me the plan for the next two meals only."
 - "New recipes only on Friday and Saturday."
 - "On weekdays nothing longer than 30 minutes."
 - "Do not plan pork and eggs."
@@ -119,6 +120,7 @@ For example:
 |---|---|---|
 | Meals | one main dish every day | up to 4 a day and 28 a week, from breakfasts, snacks, soups, main dishes, side dishes, salads, desserts, baking, holiday dishes, drinks, and preserves and sauces |
 | Email | 18:00, three days before the first meal of the week | another number of days from 1 to 7, or a fixed day, at any time. When the day is not before the first meal of the week, the email plans the next week |
+| Meals in one email | the whole week | 1 to 28. Each email then comes the chosen number of days before its first meal. Meals of one day stay together and every week starts anew |
 | Repeating a dish | after 14 days at the earliest | 0 to 60 days |
 | Proteins in main dishes | all, including meatless dishes | leave out any of them |
 | New recipes | sometimes, on the weekend | never, sometimes or often, on any days |

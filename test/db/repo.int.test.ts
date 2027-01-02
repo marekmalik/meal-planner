@@ -48,6 +48,7 @@ suite('Supabase repo (integration)', () => {
     expect(s).toEqual({
       sendDay: 'tue',
       sendDaysBefore: 3,
+      mealsPerEmail: null,
       sendHour: 18,
       sendMinute: 0,
       cookDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
@@ -88,6 +89,41 @@ suite('Supabase repo (integration)', () => {
     expect(third.plan.status).toBe('sending');
     expect(third.plan.emailMessageId).toBeNull();
     expect(third.plan.items).toEqual([]);
+  });
+
+  it('claims each part of a week on its own and reads the week as one plan', async () => {
+    const whole = await repo.claimPlan('2026-12-14');
+    expect(whole.plan.part).toBeUndefined();
+    await repo.setPlanStatus(whole.plan.id, 'failed');
+
+    const first = await repo.claimPlan('2026-12-14', 1);
+    const second = await repo.claimPlan('2026-12-14', 3);
+    expect([first.claimed, second.claimed]).toEqual([true, true]);
+    expect((await repo.claimPlan('2026-12-14', 3)).claimed).toBe(false);
+    expect(new Set([whole.plan.id, first.plan.id, second.plan.id]).size).toBe(3);
+
+    await repo.addPlanItems(second.plan.id, [item('wed', '2026-12-16', 'b')]);
+    await repo.addPlanItems(first.plan.id, [item('mon', '2026-12-14', 'a')]);
+    await repo.setPlanStatus(first.plan.id, 'sent');
+    await repo.setPlanStatus(second.plan.id, 'sent');
+
+    expect((await repo.getPlansByWeek('2026-12-14')).map((p) => p.part)).toEqual([undefined, 1, 3]);
+    const week = await repo.getPlanByWeek('2026-12-14');
+    expect(week?.status).toBe('sent');
+    expect(week?.items.map((i) => i.recipeSlug)).toEqual(['a', 'b']);
+    expect((await repo.history('2026-12-01')).map((h) => h.recipeSlug).sort()).toEqual(['a', 'b']);
+  });
+
+  it('claim_plan without a part still claims the whole week', async () => {
+    const { data, error } = await admin.rpc('claim_plan', { p_week_start: '2026-12-21' }).single();
+    expect(error).toBeNull();
+    expect(data).toMatchObject({ claimed: true, plan: { week_start: '2026-12-21', part: 0 } });
+    expect((await repo.claimPlan('2026-12-21')).claimed).toBe(false);
+  });
+
+  it('saves and clears the meals per email', async () => {
+    expect((await repo.updateSettings({ mealsPerEmail: 2 })).mealsPerEmail).toBe(2);
+    expect((await repo.updateSettings({ mealsPerEmail: null })).mealsPerEmail).toBeNull();
   });
 
   it('replacePlanItem fails the second time with already_replaced', async () => {

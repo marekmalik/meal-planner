@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { mergePlans } from '../../src/core/batch.js';
 import type { Deps, AppConfig } from '../../src/ops/types.js';
 import { SECRET_NAME } from '../../src/rohlik/auth.js';
 import type {
@@ -30,6 +31,7 @@ export function defaultSettings(): Settings {
   return {
     sendDay: 'tue',
     sendDaysBefore: null,
+    mealsPerEmail: null,
     sendHour: 18,
     sendMinute: 0,
     cookDays: ['thu', 'sat'],
@@ -96,19 +98,22 @@ export class FakeRepo implements Repo {
     this.heartbeats.push(source);
   }
   async getPlanByWeek(weekStart: string) {
-    const p = [...this.plans.values()].find((x) => x.weekStart === weekStart);
-    return p ? this.clone(p) : null;
+    return mergePlans(await this.getPlansByWeek(weekStart));
+  }
+  async getPlansByWeek(weekStart: string) {
+    return [...this.plans.values()].filter((x) => x.weekStart === weekStart).map((p) => this.clone(p));
   }
   async getPlan(planId: string) {
     const p = this.plans.get(planId);
     return p ? this.clone(p) : null;
   }
-  async claimPlan(weekStart: string) {
-    const existing = [...this.plans.values()].find((x) => x.weekStart === weekStart);
+  async claimPlan(weekStart: string, part = 0) {
+    const existing = [...this.plans.values()].find((x) => x.weekStart === weekStart && (x.part ?? 0) === part);
     if (!existing) {
       const plan: Plan = {
         id: randomUUID(),
         weekStart,
+        ...(part > 0 ? { part } : {}),
         createdAt: this.ts(),
         updatedAt: this.ts(),
         status: 'sending',

@@ -1,4 +1,4 @@
-import { addDays, DAY_CS, dateOfDay, formatDateCs, linkExpiry, sendsWeekAhead } from '../core/week.js';
+import { addDays, DAY_CS, dateOfDay, formatDateCs, linkExpiry, sendsWeekAhead, weekStartOf } from '../core/week.js';
 import { renderWeeklyEmail, type EmailDay } from '../email/template.js';
 import { newNonce, signToken } from '../links/token.js';
 import type { ActionKind, ActionTarget, Plan, SlotKey } from '../types.js';
@@ -74,7 +74,8 @@ export async function sendPlanEmail(
     cartAllUrl,
     novinkyToConfirm,
     isUpdate: opts.isUpdate,
-    ...(sendsWeekAhead(settings) ? { expiresLabel: formatDateCs(dateOfDay(plan.weekStart, 'sun')) } : {}),
+    ...(plan.part ? { partial: true } : {}),
+    ...((plan.part ? plan.weekStart > weekStartOf(today) : sendsWeekAhead(settings)) ? { expiresLabel: formatDateCs(dateOfDay(plan.weekStart, 'sun')) } : {}),
   });
   const { messageId } = await deps.mailer.send({
     to: recipientsFor(deps, settings),
