@@ -1,4 +1,5 @@
 import { OpError } from '../ops/types.js';
+import { pantryPath } from './pantry.js';
 
 const MAX_BRANCH_ATTEMPTS = 5;
 
@@ -7,7 +8,8 @@ export function encodePath(path: string): string {
 }
 
 /**
- * The only write access to the recipes repo: branches and pull requests, never a push to main.
+ * The only write access to the recipes repo: branches and pull requests, never a push to main. The one exception is
+ * `appendToPantry`, because a tap on "add to the pantry" in the email has to count right away.
  * Errors carry the HTTP status and step, never the token.
  */
 export function recipesRepoWriter(cfg: { recipesRepo: string; githubToken: string }) {
@@ -91,6 +93,29 @@ export function recipesRepoWriter(cfg: { recipesRepo: string; githubToken: strin
       const newCommit = ((await newCommitRes.json()) as { sha: string }).sha;
 
       return createRef(opts.branchName, newCommit);
+    },
+
+    /** The pantry list on main with the sha it has to be replaced by, or null when the household has none. */
+    async readPantry(recipesDir: string): Promise<{ raw: string; sha: string } | null> {
+      const res = await call('GET', `/contents/${encodePath(pantryPath(recipesDir))}?ref=main`);
+      if (res.status === 404) return null;
+      if (!res.ok) throw upstream(res.status, 'read the pantry list');
+      const data = (await res.json()) as { sha: string; content: string };
+      return { raw: Buffer.from(data.content, 'base64').toString('utf8'), sha: data.sha };
+    },
+
+    /** Commits the list to main. It can only grow. Returns false when someone changed it since it was read. */
+    async appendToPantry(recipesDir: string, current: { raw: string; sha: string }, content: string): Promise<boolean> {
+      if (!content.startsWith(current.raw.trimEnd())) throw new Error('The pantry list can only grow');
+      const res = await call('PUT', `/contents/${encodePath(pantryPath(recipesDir))}`, {
+        message: 'Update the pantry list',
+        content: Buffer.from(content, 'utf8').toString('base64'),
+        branch: 'main',
+        sha: current.sha,
+      });
+      if (res.status === 409) return false;
+      if (!res.ok) throw upstream(res.status, 'update the pantry list');
+      return true;
     },
 
     /** Creates the file, or updates it when `fileSha` is given. */

@@ -18,12 +18,14 @@ const TEXT: [keyof Palette, keyof Palette][] = [
   ['text', 'bg'],
   ['text', 'band'],
   ['muted', 'bg'],
+  ['muted', 'band'],
   ['novinka', 'bg'],
   ['actionText', 'actionBg'],
 ];
 const CONTROLS: [keyof Palette, keyof Palette][] = [
   ['actionBg', 'bg'],
   ['control', 'bg'],
+  ['control', 'band'],
 ];
 
 describe.each([
