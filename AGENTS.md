@@ -1,8 +1,8 @@
 # Project rules
 
 Meal planner is a live app that a household relies on every week, and this repository is public.
-A merge to `main` goes to production at once: Vercel deploys the code and Supabase applies new
-migrations. `README.md` says what the app does, how it is set up and what each variable means.
+`main` is the released version and goes to production at once: Vercel deploys the code and Supabase
+applies new migrations. Work collects on `develop` and reaches `main` only through a release. `README.md` says what the app does, how it is set up and what each variable means.
 
 ## Commands
 
@@ -25,7 +25,7 @@ real people or real data, so run one only when the user asks for that action:
 - `mp schedule set`, `pause` and `resume`, `mp tokens revoke` and `mp rohlik login`. They change
   the production database.
 - Adding to the Rohlík cart, or calling a tool of the deployed MCP server that writes.
-- `supabase db push`, or any other write to the production database.
+- `supabase db push --remote`, or any other write to the production database.
 
 To check behavior, use the tests and the fakes in `test/helpers/fakes.ts`. `mp plan`,
 `mp schedule show` and `mp history` only read, but their output is private.
@@ -57,15 +57,17 @@ but it finds only secrets, so check the rest yourself.
   same plan and the same email as before.
 - Code and migration do not go live at the same moment. A migration has to work with the code that
   is already deployed, so add columns with defaults, and remove or rename one only after no
-  deployed code uses it. Never edit a migration that is on `main`. Add a new one.
+  deployed code uses it. The release refuses a migration that removes what the last version uses, so
+  a removal goes out one release after the code that stops using it. Never edit a migration that is
+  on `main`. Add a new one.
 - An existing test describes behavior someone relies on. Change one only when the task changes that
   behavior, and name it in the final message.
 
 ## Git
 
-Work on a branch and merge through a pull request once the `check` job is green. The release commit
-from `cut-release` is the exception and goes straight to `main`. Commits and pull requests carry no
-AI attribution lines.
+Start a branch from `develop` and merge it into `develop` through a pull request once the `check` job is
+green. Never open a pull request from `develop` to `main`, and never push to `main` except through
+`cut-release`. Commits and pull requests carry no AI attribution lines.
 
 ## Releases and changelog
 
@@ -76,9 +78,11 @@ Units, paths, tag prefix, version locations and gates live in
 - A change to the app gets a changelog fragment in `.changes/` in the same pull request, without
   being asked (`write-changelog-fragment`). Tests, docs and the other paths under `meta` in that
   file need none.
-- When finished changes with fragments are on `main`, start `cut-release app` without being asked. It
-  stops before the push. It is also the only way to change a version number. `decide-version-bump`
-  holds the bump policy.
+- Do not release because a change landed. Changes wait on `develop` and go out together when the user
+  asks. A release is due after 7 days without a new fragment, when the oldest has waited 30 days, or
+  at once for a security fix. The session start and the issue "A release is ready" say so.
+- `cut-release` is the only way to change a version number, and `decide-version-bump` holds the bump
+  policy. The release moves `main` to `develop`, so it is also the deployment to production.
 - Ask the user before two things only: pushing a release tag, because that publishes the release,
   and a fragment that declares a MAJOR break.
 

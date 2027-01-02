@@ -1,7 +1,8 @@
 name: ci
 on:
   push:
-    branches: [main]
+    # A release moves main to a commit that develop has already checked.
+    branches: [develop]
   pull_request:
 permissions:
   contents: read

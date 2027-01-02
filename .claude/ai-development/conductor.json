@@ -1,0 +1,4 @@
+{
+  "branch_policy": "feature-branch",
+  "trunk": "develop"
+}
