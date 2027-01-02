@@ -27,7 +27,7 @@ export async function setNextMeals(
     const planned = new Set(slots.map((m) => m.category));
     const applied: NextMealsResult['applied'] = [];
     let waiting = slugs;
-    for (const week of sendsWeekAhead(settings) ? [thisWeek, addDays(thisWeek, 7)] : [thisWeek]) {
+    for (const week of settings.mealsPerEmail !== null || sendsWeekAhead(settings) ? [thisWeek, addDays(thisWeek, 7)] : [thisWeek]) {
       const plan = await deps.repo.getPlanByWeek(week);
       if (!plan || plan.status !== 'sent') continue;
       const open = currentItems(plan).filter((i) => i.date >= today);
@@ -42,7 +42,7 @@ export async function setNextMeals(
       }
       waiting = left;
 
-      let changed = false;
+      const changed = new Set<string>();
       for (const item of open) {
         const recipe = requested.get(item.id);
         if (!recipe) continue;
@@ -56,12 +56,12 @@ export async function setNextMeals(
           }
           throw err;
         }
-        changed = true;
+        changed.add(item.planId);
       }
 
-      if (changed) {
-        const reloaded = await deps.repo.getPlan(plan.id);
-        if (!reloaded) throw new Error(`Plan ${plan.id} disappeared`);
+      for (const planId of changed) {
+        const reloaded = await deps.repo.getPlan(planId);
+        if (!reloaded) throw new Error(`Plan ${planId} disappeared`);
         await sendPlanEmail(deps, reloaded, { isUpdate: true });
       }
     }

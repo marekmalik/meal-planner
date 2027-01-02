@@ -120,7 +120,12 @@ function summarizeSchedule(s: ScheduleView): string {
   const warnings = (s.shortages ?? [])
     .map((x) => ` Warning: only ${x.recipes} usable ${x.category} recipes for ${x.meals} meals a week, so dishes repeat within a week.`)
     .join('') + (s.thisWeekUnplanned ? ' Warning: this week has no plan and will not get one; the next email plans the next week.' : '');
-  return `Email ${sendDayOf(s)} ${formatTime(s.sendHour, s.sendMinute)}${ahead}, ${meals}, cooldown ${s.cooldownDays} days, recipients ${s.recipients.join(', ') || 'none'}. Excluded proteins: ${s.excludedBilkovina.join(', ') || 'none'}. New recipes: ${s.novinky}.${novinkyDays}${limit}${note}${queued}${paused}${next}${warnings}`;
+  const time = formatTime(s.sendHour, s.sendMinute);
+  const email =
+    s.mealsPerEmail === null
+      ? `Email ${sendDayOf(s)} ${time}${ahead}`
+      : `Email for every ${s.mealsPerEmail} meals, ${s.sendDaysBefore} days before the first of them at ${time}`;
+  return `${email}, ${meals}, cooldown ${s.cooldownDays} days, recipients ${s.recipients.join(', ') || 'none'}. Excluded proteins: ${s.excludedBilkovina.join(', ') || 'none'}. New recipes: ${s.novinky}.${novinkyDays}${limit}${note}${queued}${paused}${next}${warnings}`;
 }
 
 function toTarget(value: string): ActionTarget {
@@ -546,7 +551,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
     'set_schedule',
     {
       title: 'Change schedule',
-      description: `Change what is planned each week and when the plan email goes out: any number of meals (up to 4 a day) from any category on any days, the recipe cooldown, the recipients, the excluded proteins, how often new recipes are planned, the weekday time limit, or the household's note. Only the given fields change. When the user gives only numbers (e.g. "five main dishes and two soups a week"), propose the days, and call this after the user agrees. An email day that is not before the first meal of the week plans the next week. When this week has no plan yet, its new email time has passed and its first meal is still ahead, the email goes out within minutes; say so before changing the time. Tell the user about every warning in the result. ${DAY_HELP}`,
+      description: `Change what is planned each week and when the plan email goes out: any number of meals (up to 4 a day) from any category on any days, how many meals one email plans, the recipe cooldown, the recipients, the excluded proteins, how often new recipes are planned, the weekday time limit, or the household's note. Only the given fields change. When the user gives only numbers (e.g. "five main dishes and two soups a week"), propose the days, and call this after the user agrees. An email day that is not before the first meal of the week plans the next week. When this week has no plan yet, its new email time has passed and its first meal is still ahead, the email goes out within minutes; say so before changing the time. Tell the user about every warning in the result. ${DAY_HELP}`,
       inputSchema: z.object({
         send_day: z.string().min(1).optional().describe(`Fixed day the email is sent; replaces send_days_before. ${DAY_HELP}`),
         send_days_before: z
@@ -556,6 +561,16 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
           .max(7)
           .optional()
           .describe('Send the email this many days before the first meal it plans, whatever day that is; 3 before a Monday meal is Friday. Replaces send_day, so pass only one of them.'),
+        meals_per_email: z
+          .number()
+          .int()
+          .min(1)
+          .max(28)
+          .nullable()
+          .optional()
+          .describe(
+            'Plan only this many meals per email, e.g. 2 = always the next two meals; null = one email for the whole week. Each email goes out send_days_before days (3 unless set) before its first meal. Meals of one day stay together and every week starts anew, so the last email of a week can have fewer. A fixed send_day ends it. When the next meals are closer than that, their email goes out within minutes; say so before the change.',
+          ),
         send_hour: z.number().int().min(0).max(23).optional().describe('Hour the email is sent (0–23, Prague time).'),
         send_minute: z
           .number()
@@ -617,6 +632,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
         const patch: SchedulePatch = {};
         if (args.send_day !== undefined) patch.sendDay = toDay(args.send_day);
         if (args.send_days_before !== undefined) patch.sendDaysBefore = args.send_days_before;
+        if (args.meals_per_email !== undefined) patch.mealsPerEmail = args.meals_per_email;
         if (args.send_hour !== undefined) patch.sendHour = args.send_hour;
         if (args.send_minute !== undefined) patch.sendMinute = args.send_minute;
         if (args.meals !== undefined) patch.meals = args.meals.map((m) => ({ day: toDay(m.day), category: m.category }));

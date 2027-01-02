@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { mergePlans } from '../core/batch.js';
 import {
   BILKOVINA,
   DAYS,
@@ -44,6 +45,8 @@ interface SettingsRow {
   next_meals: string[];
   // Missing until the schedule_defaults migration is applied.
   send_days_before?: number | null;
+  // Missing until the meals_per_email migration is applied.
+  meals_per_email?: number | null;
   // Missing until the excluded_proteins migration is applied.
   excluded_bilkovina?: string[];
   // Missing until the flexible_meals migration is applied.
@@ -56,6 +59,8 @@ interface SettingsRow {
 interface PlanRow {
   id: string;
   week_start: string;
+  // Missing until the meals_per_email migration is applied.
+  part?: number;
   status: string;
   email_message_id: string | null;
   created_at: string;
@@ -89,7 +94,7 @@ interface ActionDbRow {
   result: unknown;
 }
 
-const PLAN_COLUMNS = 'id, week_start, status, email_message_id, created_at, updated_at';
+const PLAN_COLUMNS = '*';
 const ACTION_COLUMNS = 'nonce, kind, plan_id, target, created_at, used_at, result';
 
 function fail(operation: string, error: { message: string }): never {
@@ -137,6 +142,7 @@ function settingsFromRow(r: SettingsRow): Settings {
   return {
     sendDay: r.send_day as Day,
     sendDaysBefore: r.send_days_before ?? null,
+    mealsPerEmail: r.meals_per_email ?? null,
     sendHour: r.send_hour,
     sendMinute: r.send_minute,
     cookDays: sortDays(meals ? meals.map((m) => m.day) : r.cook_days),
@@ -158,6 +164,7 @@ function settingsToRow(patch: Partial<Settings>): Partial<SettingsRow> {
   const row: Partial<SettingsRow> = {};
   if (patch.sendDay !== undefined) row.send_day = patch.sendDay;
   if (patch.sendDaysBefore !== undefined) row.send_days_before = patch.sendDaysBefore;
+  if (patch.mealsPerEmail !== undefined) row.meals_per_email = patch.mealsPerEmail;
   if (patch.sendHour !== undefined) row.send_hour = patch.sendHour;
   if (patch.sendMinute !== undefined) row.send_minute = patch.sendMinute;
   if (patch.cookDays !== undefined) row.cook_days = sortDays(patch.cookDays);
@@ -216,6 +223,7 @@ function planFromRow(r: PlanRow, items: PlanItem[]): Plan {
   return {
     id: r.id,
     weekStart: isoDate(r.week_start),
+    ...(r.part ? { part: r.part } : {}),
     createdAt: isoTs(r.created_at),
     updatedAt: isoTs(r.updated_at),
     status: r.status as PlanStatus,
@@ -276,7 +284,7 @@ export function createRepo(opts: { url: string; secretKey: string; encKey: strin
     async updateSettings(patch) {
       const row = settingsToRow(patch);
       if (Object.keys(row).length === 0) return this.getSettings();
-      const cleared = (['meals', 'send_days_before'] as const).filter((column) => row[column] === null);
+      const cleared = (['meals', 'send_days_before', 'meals_per_email'] as const).filter((column) => row[column] === null);
       if (cleared.length > 0) {
         // Clearing a column that is not there yet changes nothing, so the rest can be saved before its migration too.
         const { data: current, error: readError } = await db.from('settings').select('*').eq('id', 1).maybeSingle();
@@ -295,9 +303,19 @@ export function createRepo(opts: { url: string; secretKey: string; encKey: strin
     },
 
     async getPlanByWeek(weekStart) {
-      const { data, error } = await db.from('plans').select(PLAN_COLUMNS).eq('week_start', weekStart).maybeSingle();
-      if (error) fail('getPlanByWeek', error);
-      return withItems('getPlanByWeek', data as PlanRow | null);
+      return mergePlans(await this.getPlansByWeek(weekStart));
+    },
+
+    async getPlansByWeek(weekStart) {
+      const { data, error } = await db
+        .from('plans')
+        .select(PLAN_COLUMNS)
+        .eq('week_start', weekStart)
+        .order('created_at', { ascending: true });
+      if (error) fail('getPlansByWeek', error);
+      const rows = (data ?? []) as PlanRow[];
+      const items = await loadItems('getPlansByWeek', rows.map((r) => r.id));
+      return rows.map((r) => planFromRow(r, items.get(r.id) ?? []));
     },
 
     async getPlan(planId) {
@@ -306,8 +324,9 @@ export function createRepo(opts: { url: string; secretKey: string; encKey: strin
       return withItems('getPlan', data as PlanRow | null);
     },
 
-    async claimPlan(weekStart) {
-      const { data, error } = await db.rpc('claim_plan', { p_week_start: weekStart }).single();
+    async claimPlan(weekStart, part = 0) {
+      // A whole week needs no part, so it can be claimed before the migration too.
+      const { data, error } = await db.rpc('claim_plan', { p_week_start: weekStart, ...(part > 0 ? { p_part: part } : {}) }).single();
       if (error) fail('claimPlan', error);
       const result = data as { plan: PlanRow; claimed: boolean };
       const plan = (await withItems('claimPlan', result.plan)) as Plan;

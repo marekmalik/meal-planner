@@ -66,6 +66,8 @@ function printView(v: ScheduleView): void {
   console.log(`nextSendAt: ${v.nextSendAt ?? '-'}`);
   console.log(`cookDays: ${v.cookDays.join(', ')}`);
   console.log(`meals: ${weekMeals(v)}`);
+  console.log(`sendDaysBefore: ${v.sendDaysBefore ?? '-'}`);
+  console.log(`mealsPerEmail: ${v.mealsPerEmail ?? '-'}`);
   console.log(`cooldownDays: ${v.cooldownDays}`);
   console.log(`recipients: ${v.recipients.join(', ')}`);
   console.log(`pausedUntil: ${v.pausedUntil ?? '-'}`);
@@ -80,6 +82,7 @@ function printView(v: ScheduleView): void {
 interface SetOptions {
   send?: string;
   sendBefore?: string;
+  mealsPerEmail?: string;
   cook?: string;
   meals?: string;
   novinkyDays?: string;
@@ -112,6 +115,7 @@ export function registerSchedule(program: Command): void {
     .description('Change the schedule')
     .option('--send <when>', 'send day and hour, e.g. "út 18" or "tue 18:00"')
     .option('--send-before <days>', 'send the email this many days (1-7) before the first meal, e.g. "3" or "3 18:00"')
+    .option('--meals-per-email <count>', 'plan only this many meals per email (1-28), or "week" for the whole week')
     .option('--cook <days>', 'comma-separated cooking days')
     .option('--meals <list>', 'whole week, e.g. "po polevka+hlavni-jidlo, čt hlavni-jidlo"')
     .option('--novinky-days <days>', 'comma-separated days for new recipes')
@@ -124,6 +128,9 @@ export function registerSchedule(program: Command): void {
       const patch: SchedulePatch = {};
       if (opts.send !== undefined) Object.assign(patch, parseSend(opts.send));
       if (opts.sendBefore !== undefined) Object.assign(patch, parseSendBefore(opts.sendBefore));
+      if (opts.mealsPerEmail !== undefined) {
+        patch.mealsPerEmail = opts.mealsPerEmail === 'week' ? null : parseIntOption(opts.mealsPerEmail, '--meals-per-email', 1, 28);
+      }
       if (opts.cook !== undefined) patch.cookDays = splitList(opts.cook).map(day);
       if (opts.meals !== undefined) patch.meals = parseMeals(opts.meals);
       if (opts.novinkyDays !== undefined) patch.novinkyDays = splitList(opts.novinkyDays).map(day);
@@ -137,7 +144,7 @@ export function registerSchedule(program: Command): void {
         patch.excludedBilkovina = opts.excludeProteins === 'none' ? [] : splitList(opts.excludeProteins).map(protein);
       }
       if (Object.keys(patch).length === 0) {
-        throw new Error('At least one of --send, --send-before, --cook, --meals, --novinky-days, --weekday-max, --note, --cooldown, --recipients, --exclude-proteins is required');
+        throw new Error('At least one of --send, --send-before, --meals-per-email, --cook, --meals, --novinky-days, --weekday-max, --note, --cooldown, --recipients, --exclude-proteins is required');
       }
       const view = await setSchedule(createDeps(), { patch, actor: cliActor() });
       console.log(view.summary);

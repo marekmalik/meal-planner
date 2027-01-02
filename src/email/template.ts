@@ -21,6 +21,8 @@ export interface WeeklyEmailInput {
   cartAllUrl: string;
   novinkyToConfirm: { title: string; recipeUrl: string }[];
   isUpdate: boolean;
+  /** The email plans only a part of the week. */
+  partial?: boolean;
   /** Date the buttons expire, e.g. "10. ledna"; set when the email goes out the week before. */
   expiresLabel?: string;
 }
@@ -111,6 +113,10 @@ function renderDayHtml(d: EmailDay): string {
   return html;
 }
 
+function heading(input: WeeklyEmailInput): string {
+  return input.partial ? 'Jídelníček' : 'Jídelníček na týden';
+}
+
 function renderSubject(input: WeeklyEmailInput): string {
   const prefix = input.isUpdate ? 'Změna – ' : '';
   if (input.days.length > 3) return `${prefix}Jídelníček: ${input.weekLabel} (${input.days.length} ${input.days.length === 4 ? 'jídla' : 'jídel'})`;
@@ -120,7 +126,7 @@ function renderSubject(input: WeeklyEmailInput): string {
 
 function renderHtml(input: WeeklyEmailInput): string {
   let card = '';
-  card += `<p style="margin:0 0 4px;font-size:12px;color:#888888;text-transform:uppercase;letter-spacing:0.08em;">Jídelníček na týden</p>`;
+  card += `<p style="margin:0 0 4px;font-size:12px;color:#888888;text-transform:uppercase;letter-spacing:0.08em;">${heading(input)}</p>`;
   card += `<h1 style="margin:0 0 16px;font-size:26px;line-height:1.25;">${escapeHtml(input.weekLabel)}</h1>`;
   if (input.isUpdate) {
     card += `<p style="margin:0 0 16px;background:#fff4d6;color:#8a5a00;border-radius:8px;padding:10px 14px;font-size:14px;">Jedno jídlo bylo vyměněno. Ostatní zůstává.</p>`;
@@ -163,7 +169,7 @@ function renderHtml(input: WeeklyEmailInput): string {
 
 function renderText(input: WeeklyEmailInput): string {
   const lines: string[] = [];
-  lines.push(`Jídelníček na týden: ${input.weekLabel}`);
+  lines.push(`${heading(input)}: ${input.weekLabel}`);
   if (input.isUpdate) lines.push('Jedno jídlo bylo vyměněno. Ostatní zůstává.');
   if (input.cartAllUrl !== '') {
     lines.push('');

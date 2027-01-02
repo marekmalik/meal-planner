@@ -1,13 +1,37 @@
+import { isBatchDue, isBeingSent, nextBatch } from '../core/batch.js';
 import { isSendDue, sendsWeekAhead, weekStartOf, windowClosed } from '../core/week.js';
 import { connectUrl } from '../links/connectToken.js';
 import { RohlikReauthRequired, ensureFresh } from '../rohlik/auth.js';
 import { alert } from './alerts.js';
-import { targetWeekStart, todayPrague } from './common.js';
+import { targetWeekStart, todayPrague, upcomingPlans } from './common.js';
 import { sendWeek } from './plan.js';
+import type { Settings } from '../types.js';
 import type { Deps, TickOutcome } from './types.js';
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+/** Sends the next few meals when their time has come. */
+async function tickBatch(deps: Deps, settings: Settings, force: boolean): Promise<TickOutcome> {
+  const plans = await upcomingPlans(deps);
+  const batch = nextBatch(settings, todayPrague(deps), plans);
+  if (!batch) return { kind: 'not_due', reason: 'no meal without a plan' };
+  // A plan being sent right now has no days yet, so they could be planned twice.
+  if (plans.some((p) => p.weekStart === batch.weekStart && isBeingSent(p, deps.now()))) return { kind: 'busy', weekStart: batch.weekStart };
+  if (!force && !isBatchDue(deps.now(), settings, batch)) return { kind: 'not_due', reason: 'not yet time' };
+  return sendWeek(deps, batch.weekStart, { force: false, batch });
+}
+
+/** Days of this week left over after a switch from a few meals at a time to the weekly email; null when there are none due. */
+async function tickRestOfWeek(deps: Deps, settings: Settings): Promise<TickOutcome | null> {
+  const today = todayPrague(deps);
+  const week = weekStartOf(today);
+  const plans = await deps.repo.getPlansByWeek(week);
+  if (!plans.some((p) => p.part && p.status === 'sent')) return null;
+  const batch = nextBatch({ ...settings, mealsPerEmail: null }, today, plans);
+  if (!batch || batch.weekStart !== week || !isBatchDue(deps.now(), settings, batch)) return null;
+  return sendWeek(deps, week, { force: false, batch });
 }
 
 export async function runTick(
@@ -53,10 +77,15 @@ export async function runTick(
   const today = todayPrague(deps);
   const currentWeek = weekStartOf(today);
 
+  if (settings.mealsPerEmail !== null) return tickBatch(deps, settings, force);
+
   if (force) {
     const current = await deps.repo.getPlanByWeek(currentWeek);
     return sendWeek(deps, targetWeekStart(deps, settings, current), { force: true });
   }
+
+  const rest = await tickRestOfWeek(deps, settings);
+  if (rest) return rest;
 
   const d = isSendDue(now, settings);
   if (d.due) return sendWeek(deps, d.weekStart, { force: false });

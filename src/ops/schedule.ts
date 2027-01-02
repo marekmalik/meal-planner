@@ -6,8 +6,9 @@ import {
   MAX_MEALS_PER_WEEK, NOVINKY_MODES, RECIPE_TYP, WEEKEND, categoryAccepts,
   type Day, type NovinkyMode, type PlannedMeal, type RecipeTyp, type Settings,
 } from '../types.js';
+import { DEFAULT_SEND_DAYS_BEFORE } from '../core/batch.js';
 import { audited } from './audit.js';
-import { mealSlots, nextTargetWeek, todayPrague, usable } from './common.js';
+import { mealSlots, nextTargetWeek, todayPrague, upcomingBatch, usable } from './common.js';
 import { OpError, type Actor, type Deps, type SchedulePatch, type ScheduleView } from './types.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -54,13 +55,22 @@ function daysCs(n: number): string {
   return `${n} ${n < 5 ? 'dny' : 'dní'}`;
 }
 
-function view(deps: Deps, s: Settings): ScheduleView {
+/** "1 jídlo", "2 jídla", "5 jídel" */
+function mealCountCs(n: number): string {
+  if (n === 1) return '1 jídlo';
+  return `${n} ${n < 5 ? 'jídla' : 'jídel'}`;
+}
+
+async function view(deps: Deps, s: Settings): Promise<ScheduleView> {
   const today = todayPrague(deps);
   const now = deps.now();
   const sendDay = DAY_CS[sendDayOf(s)];
   let summary = s.sendDaysBefore === null ? sendDay : `${daysCs(s.sendDaysBefore)} před prvním jídlem (${sendDay})`;
+  if (s.mealsPerEmail !== null) {
+    summary = `vždy na ${mealCountCs(s.mealsPerEmail)}, ${daysCs(s.sendDaysBefore ?? DEFAULT_SEND_DAYS_BEFORE)} před prvním z nich v`;
+  }
   summary += ` ${formatTime(s.sendHour, s.sendMinute)}`;
-  if (sendsWeekAhead(s)) summary += ' na další týden';
+  if (s.mealsPerEmail === null && sendsWeekAhead(s)) summary += ' na další týden';
   summary += s.meals === null ? `, vaří se ${joinCs(sortDays(s.cookDays).map((d) => DAY_CS[d]))}` : `, jídla: ${mealsCs(s)}`;
   if (s.pausedUntil && s.pausedUntil >= today) summary += `, pozastaveno do ${formatDateCs(s.pausedUntil)}`;
   summary += s.excludedBilkovina.length === 0 ? ', všechny bílkoviny' : `, vynechané bílkoviny: ${s.excludedBilkovina.map((b) => BILKOVINA_CS[b]).join(', ')}`;
@@ -72,6 +82,12 @@ function view(deps: Deps, s: Settings): ScheduleView {
   if (s.householdNote !== '') summary += `, poznámka: ${s.householdNote}`;
   if (s.nextMeals.length > 0) summary += `, na přání: ${s.nextMeals.join(', ')}`;
 
+  if (s.mealsPerEmail !== null) {
+    const batch = await upcomingBatch(deps, s);
+    const at = batch && pragueToUtc(batch.sendDate, s.sendHour, s.sendMinute);
+    // An email that is already due goes out with the next check.
+    return { ...s, summary, nextSendAt: at && (at > now ? at : now).toISOString() };
+  }
   let nextSendAt: string | null = null;
   const thisWeek = weekStartOf(today);
   for (let k = 0; k <= NEXT_SEND_WEEKS; k++) {
@@ -139,6 +155,12 @@ export async function setSchedule(
     ) {
       invalid('sendDaysBefore must be an integer 1–7');
     }
+    if (patch.mealsPerEmail != null) {
+      if (!Number.isInteger(patch.mealsPerEmail) || patch.mealsPerEmail < 1 || patch.mealsPerEmail > MAX_MEALS_PER_WEEK) {
+        invalid(`mealsPerEmail must be null or an integer 1–${MAX_MEALS_PER_WEEK}`);
+      }
+      if (patch.sendDay !== undefined) invalid('A few meals at a time go out a number of days before, not on a fixed day');
+    }
     if (patch.meals !== undefined && patch.cookDays !== undefined) invalid('Pass either meals or cookDays');
     if (patch.cookDays !== undefined && !uniqueDays(patch.cookDays)) invalid('cookDays must be 1–7 unique valid days');
     if (patch.meals !== undefined) {
@@ -201,8 +223,12 @@ export async function setSchedule(
     }
     const current = await deps.repo.getSettings();
     const update: Partial<Settings> = {};
-    if (patch.sendDay !== undefined) Object.assign(update, { sendDay: patch.sendDay, sendDaysBefore: null });
+    if (patch.sendDay !== undefined) Object.assign(update, { sendDay: patch.sendDay, sendDaysBefore: null, mealsPerEmail: null });
     if (patch.sendDaysBefore !== undefined) update.sendDaysBefore = patch.sendDaysBefore;
+    if (patch.mealsPerEmail !== undefined) {
+      update.mealsPerEmail = patch.mealsPerEmail;
+      if (patch.mealsPerEmail !== null) update.sendDaysBefore ??= current.sendDaysBefore ?? DEFAULT_SEND_DAYS_BEFORE;
+    }
     if (patch.sendHour !== undefined) update.sendHour = patch.sendHour;
     if (patch.sendMinute !== undefined) update.sendMinute = patch.sendMinute;
     const wanted =
@@ -223,8 +249,9 @@ export async function setSchedule(
     if (patch.householdNote !== undefined) update.householdNote = patch.householdNote.trim();
 
     const shortages = wanted ? await findShortages(deps, { ...current, ...update }) : [];
-    const saved = view(deps, await deps.repo.updateSettings(update));
-    const unplanned = !sendsWeekAhead(current) && (await leavesThisWeekOut(deps, saved));
+    const saved = await view(deps, await deps.repo.updateSettings(update));
+    const unplanned =
+      saved.mealsPerEmail === null && (current.mealsPerEmail !== null || !sendsWeekAhead(current)) && (await leavesThisWeekOut(deps, saved));
     return {
       ...saved,
       ...(shortages.length > 0 ? { shortages } : {}),
