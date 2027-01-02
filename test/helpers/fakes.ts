@@ -29,6 +29,7 @@ export interface Clock {
 export function defaultSettings(): Settings {
   return {
     sendDay: 'tue',
+    sendDaysBefore: null,
     sendHour: 18,
     sendMinute: 0,
     cookDays: ['thu', 'sat'],

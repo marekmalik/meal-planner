@@ -83,7 +83,10 @@ export interface ScheduleView extends Settings {
 }
 
 export interface SchedulePatch {
+  /** A fixed day of the weekly email; ends sendDaysBefore. */
   sendDay?: Day;
+  /** Days from the email to the first meal it plans, 1–7. Mutually exclusive with sendDay. */
+  sendDaysBefore?: number;
   sendHour?: number;
   sendMinute?: number;
   /** Shortcut: one main dish on each of these days; meals of other categories stay. */

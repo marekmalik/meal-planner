@@ -94,18 +94,21 @@ The daily cron in `vercel.json` is only a backup.
 
 1. In Claude, add a custom connector with the address `<APP_URL>/api/mcp` and sign in with a GitHub account from `ALLOWED_GITHUB_LOGINS`.
 2. Tell Claude who should get the email, for example "Send the weekly plan to you@example.com". The list is empty at first and no plan can be sent without it.
-3. Ask Claude to connect Rohlík and follow the link. After you sign in, the browser shows a page on `localhost` that does not load. That is expected. Copy its whole address and paste it to Claude. The sign-in has to be repeated about every 30 days.
-4. Ask for a preview of the plan. It sends nothing.
+3. Tell Claude on which days you cook, when the plan should come and what you do not eat, for example "We cook on Thursday and Saturday, send the plan on Tuesday and leave out pork".
+4. Ask Claude to connect Rohlík and follow the link. After you sign in, the browser shows a page on `localhost` that does not load. That is expected. Copy its whole address and paste it to Claude. The sign-in has to be repeated about every 30 days.
+5. Ask for a preview of the plan. It sends nothing.
 
 ## Choose what is planned
 
-At first the app plans one main dish on Thursday and one on Saturday and sends the email on Tuesday at 18:00. Change it by telling Claude what you want. Claude proposes the days and saves the change after you agree.
+At first the app plans one main dish for every day with any protein and sends the email at 18:00, three days before the first meal. For a week that starts on Monday that is the Friday before. Change it by telling Claude what you want. Claude proposes the days and saves the change after you agree.
 
 For example:
 
 - "Plan five main dishes and two soups a week."
+- "Cook only on Thursday and Saturday."
 - "On Saturday plan a soup, a main dish and a salad."
 - "Send the plan on Sunday at 17:00 for the next week."
+- "Send the plan two days before the first meal."
 - "New recipes only on Friday and Saturday."
 - "On weekdays nothing longer than 30 minutes."
 - "Do not plan pork and eggs."
@@ -114,8 +117,8 @@ For example:
 
 | Setting | At first | What you can choose |
 |---|---|---|
-| Meals | one main dish on Thursday and Saturday | up to 4 a day and 28 a week, from breakfasts, snacks, soups, main dishes, side dishes, salads, desserts, baking, holiday dishes, drinks, and preserves and sauces |
-| Email | Tuesday 18:00 | any day and time. When the day is not before the first meal of the week, the email plans the next week |
+| Meals | one main dish every day | up to 4 a day and 28 a week, from breakfasts, snacks, soups, main dishes, side dishes, salads, desserts, baking, holiday dishes, drinks, and preserves and sauces |
+| Email | 18:00, three days before the first meal of the week | another number of days from 1 to 7, or a fixed day, at any time. When the day is not before the first meal of the week, the email plans the next week |
 | Repeating a dish | after 14 days at the earliest | 0 to 60 days |
 | Proteins in main dishes | all, including meatless dishes | leave out any of them |
 | New recipes | sometimes, on the weekend | never, sometimes or often, on any days |

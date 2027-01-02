@@ -159,11 +159,13 @@ export interface RecipeIssue {
 export interface Settings {
   /** Day the weekly email is sent. */
   sendDay: Day;
+  /** Days from the email to the first meal it plans; null = the email goes out on sendDay. Read the day through sendDayOf(). */
+  sendDaysBefore: number | null;
   /** Send hour 0–23, Europe/Prague. */
   sendHour: number;
   /** Send minute 0–59. */
   sendMinute: number;
-  /** Days with at least one meal, sorted by DAYS. Default ['thu','sat']. */
+  /** Days with at least one meal, sorted by DAYS. */
   cookDays: Day[];
   /** Every meal of the week, sorted by day; null = one main dish on each of cookDays. Read it through mealSlots(). */
   meals: PlannedMeal[] | null;

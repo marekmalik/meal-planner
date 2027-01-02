@@ -22,6 +22,7 @@ import { registerSend } from '../../src/cli/send.js';
 
 const view = {
   sendDay: 'wed',
+  sendDaysBefore: null,
   sendHour: 19,
   sendMinute: 0,
   cookDays: ['thu', 'sat'],
@@ -130,6 +131,17 @@ describe('schedule set', () => {
       householdNote: '',
     });
     expect(logs).toEqual([view.summary, 'warning: 1 usable polevka recipes for 2 meals a week']);
+  });
+
+  it('parses --send-before with and without a time', async () => {
+    vi.mocked(ops.setSchedule).mockResolvedValue(view as never);
+    await run('schedule', 'set', '--send-before', '3');
+    await run('schedule', 'set', '--send-before', '2 7:30');
+    expect(vi.mocked(ops.setSchedule).mock.calls.map((c) => c[1].patch)).toEqual([
+      { sendDaysBefore: 3 },
+      { sendDaysBefore: 2, sendHour: 7, sendMinute: 30 },
+    ]);
+    await expect(run('schedule', 'set', '--send-before', '8')).rejects.toThrow('Invalid --send-before value "8"');
   });
 
   it('parses --exclude-proteins, where none allows every protein', async () => {
