@@ -62,6 +62,12 @@ Each category allows only its own keys; any other key is a lint error (`field <k
 
 A main dish without `cas_min`, `bilkovina`, `omacka` or `nakup` is never picked for the plan.
 
+In `nakup`, a whole piece named without a number is one piece, so "citron" in the ingredients is `citron | 1 ks`. Leave the amount out for a spoon, a handful, a slice or "to taste".
+
+### The pantry list
+
+A household can keep a list of what is always at home in `recepty/_spiz.md`, one ingredient per list item under any headings. The list then decides which items of a new recipe get the `spiz` flag, whatever the recipe says. Without the file, or with an empty list, mark common staples such as salt, oil and dried spices as `spiz` yourself. Word order and form do not matter, but a different name is a different ingredient.
+
 `bilkovina` names the main source of protein, in meatless dishes too. A dish built on cheese, such as halloumi, mozzarella or ricotta, is `syr`, and one built on chickpeas, lentils or beans is `lusteniny`. Use `bez-masa` only when a meatless dish has no notable source of protein.
 
 ### `hlavni-jidlo` (`recepty/hlavni-jidla/`)

@@ -1,3 +1,4 @@
+import { pantryPath } from './pantry.js';
 import { isRecipeFile, parseRecipe } from './parse.js';
 import { CATEGORY_DIR } from '../types.js';
 import type { Recipe, RecipeSource } from '../types.js';
@@ -36,7 +37,7 @@ export class GitHubRecipeSource implements RecipeSource {
     this.fetchFn = opts.fetch ?? fetch;
   }
 
-  private async fetchGitHub(url: string, accept: string, label: string): Promise<Response> {
+  private async fetchGitHub(url: string, accept: string, label: string, optional = false): Promise<Response> {
     const res = await this.fetchFn(url, {
       headers: {
         Accept: accept,
@@ -45,7 +46,7 @@ export class GitHubRecipeSource implements RecipeSource {
         'User-Agent': 'meal-planner',
       },
     });
-    if (!res.ok) throw new Error(`GitHub ${res.status} for ${label}`);
+    if (!res.ok && !(optional && res.status === 404)) throw new Error(`GitHub ${res.status} for ${label}`);
     return res;
   }
 
@@ -112,5 +113,12 @@ export class GitHubRecipeSource implements RecipeSource {
   async get(slug: string): Promise<Recipe | null> {
     const recipes = await this.list();
     return recipes.find((r) => r.slug === slug) ?? null;
+  }
+
+  async pantry(): Promise<string | null> {
+    const path = pantryPath(this.dir);
+    const url = `https://api.github.com/repos/${this.repo}/contents/${encodePath(path)}?ref=${encodeURIComponent(this.ref)}`;
+    const res = await this.fetchGitHub(url, 'application/vnd.github.raw', path, true);
+    return res.status === 404 ? null : res.text();
   }
 }

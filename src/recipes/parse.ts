@@ -9,9 +9,12 @@ export const TITLE_RE = /^#\s+(.+?)\s*$/;
 /** Description of a category kept in its folder; it is not a recipe. */
 const CATEGORY_NOTE = '_index.md';
 
+/** The household's pantry list in the recipe folder; not a recipe either. */
+export const PANTRY_NOTE = '_spiz.md';
+
 /** Whether a file name belongs to a recipe. */
 export function isRecipeFile(name: string): boolean {
-  return name.endsWith('.md') && name !== CATEGORY_NOTE;
+  return name.endsWith('.md') && name !== CATEGORY_NOTE && name !== PANTRY_NOTE;
 }
 
 /** Category from the folder directly above the file, or null when it is not a known category folder. */

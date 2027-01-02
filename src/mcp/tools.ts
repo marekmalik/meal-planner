@@ -6,9 +6,9 @@ import { parseDay, sendDayOf, sendsWeekAhead } from '../core/week.js';
 import { mealName, parseSlotKey, weekMeals } from '../ops/describe.js';
 import { formatTime } from '../ops/schedule.js';
 import {
-  addProducts, cartCandidates, fixRecipes, getHistory, getRecipe, getRohlikCart, getSchedule, getWeekPlan, listRecipes, pause,
+  addProducts, cartCandidates, fixRecipes, getHistory, getPantry, getRecipe, getRohlikCart, getSchedule, getWeekPlan, listRecipes, pause,
   previewPlan, proposeRecipe, recordCookedMeal, rerollDay, resume, reviewRecipes, runTick, setNextMeals, setRecipeStatus, setSchedule,
-  finishRohlikLogin, startRohlikLogin,
+  finishRohlikLogin, startRohlikLogin, updatePantry,
 } from '../ops/index.js';
 import {
   OpError, type Actor, type CartCandidateItem, type CookedCorrection, type Deps, type ScheduleView, type SchedulePatch, type WeekPlanView,
@@ -792,7 +792,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
     {
       title: 'Propose a new recipe',
       description:
-        `Add a new recipe as a pull request for review. Call get_recipe_style first. The category decides the folder the file goes into: ${NEW_CATEGORY_HELP}. The markdown must be a complete file: YAML frontmatter per the template for that category (stav comes from the stav argument; only that category's frontmatter fields are allowed, no typ key — see get_recipe_style) plus a body that follows the recipe style exactly (always in Czech, even when the source is English or Slovak, with metric units; sections Ingredience / Příprava před vařením / Postup, every ingredient inlined in bold in Postup). Returns lint issues when the recipe is invalid; on success the pull request URL.`,
+        `Add a new recipe as a pull request for review. Call get_recipe_style first. The category decides the folder the file goes into: ${NEW_CATEGORY_HELP}. The markdown must be a complete file: YAML frontmatter per the template for that category (stav comes from the stav argument; only that category's frontmatter fields are allowed, no typ key — see get_recipe_style) plus a body that follows the recipe style exactly (always in Czech, even when the source is English or Slovak, with metric units; sections Ingredience / Příprava před vařením / Postup, every ingredient inlined in bold in Postup). The app sets the spiz (pantry) flags in nakup from the household's pantry list, when there is one. Returns lint issues when the recipe is invalid; on success the pull request URL and what counts as pantry and what will be bought: tell the user both, so they can say what else is at home.`,
       inputSchema: z.object({
         slug: z
           .string()
@@ -818,9 +818,57 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
           actor,
         });
         const text = result.ok
-          ? `Pull request opened: ${result.prUrl}`
+          ? [
+              `Pull request opened: ${result.prUrl}`,
+              ...(result.pantry ? [`From the pantry, not bought: ${result.pantry.join(', ') || 'nothing'}.`] : []),
+              ...(result.toBuy ? [`To buy: ${result.toBuy.join(', ') || 'nothing'}.`] : []),
+            ].join('\n')
           : `Recipe rejected: ${result.issues.map((i) => `${i.level}: ${i.message}`).join('; ')}`;
         return { text, data: result };
+      }),
+  );
+
+  server.registerTool(
+    'get_pantry',
+    {
+      title: 'Show the pantry list',
+      description:
+        "The household's pantry list: ingredients that are always at home, so they are never added to the cart. New recipes are marked by it.",
+      inputSchema: z.object({}),
+      annotations: READ,
+    },
+    (_args, ctx) =>
+      run(ctx, async () => {
+        const r = await getPantry(getDeps());
+        const text = r.exists
+          ? `Pantry (${r.items.length}): ${r.items.join(', ') || 'empty'}`
+          : 'There is no pantry list; each recipe marks its own staples. update_pantry creates one.';
+        return { text, data: r };
+      }),
+  );
+
+  server.registerTool(
+    'update_pantry',
+    {
+      title: 'Change the pantry list',
+      description:
+        'Add ingredients the household always has at home, or remove those it wants to buy from now on. Opens a pull request in the recipes repo that changes only the list; it applies once the user merges it. New recipes are then marked by the list. Recipes that already exist change only when the recipes repo has an automation for it. Names match in any word order or form, but a different name is a different ingredient (rýže does not cover jasmínová rýže). Use the names from get_pantry and the recipes.',
+      inputSchema: z.object({
+        add: z.array(z.string().min(1).max(60)).max(50).optional().describe('Czech ingredient names to add, e.g. ["med", "rýže"].'),
+        remove: z.array(z.string().min(1).max(60)).max(50).optional().describe('Ingredient names to remove from the list.'),
+      }),
+      annotations: WRITE,
+    },
+    (args, ctx) =>
+      run(ctx, async (actor) => {
+        const r = await updatePantry(getDeps(), { add: args.add, remove: args.remove, actor });
+        const text = [
+          ...(r.prUrl ? [`Pull request opened: ${r.prUrl}. The list applies after merging.`] : ['Nothing to change.']),
+          ...(r.added.length > 0 ? [`Added: ${r.added.join(', ')}.`] : []),
+          ...(r.removed.length > 0 ? [`Removed: ${r.removed.join(', ')}.`] : []),
+          ...(r.unchanged.length > 0 ? [`Already so: ${r.unchanged.join(', ')}.`] : []),
+        ].join('\n');
+        return { text, data: r };
       }),
   );
 

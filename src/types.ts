@@ -472,4 +472,6 @@ export interface Mailer {
 export interface RecipeSource {
   list(): Promise<Recipe[]>;
   get(slug: string): Promise<Recipe | null>;
+  /** The pantry list `_spiz.md` as it is now, or null when the household has none. */
+  pantry?(): Promise<string | null>;
 }

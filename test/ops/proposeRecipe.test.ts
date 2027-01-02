@@ -267,3 +267,39 @@ porce: 2
     expect(calls).toHaveLength(0);
   });
 });
+
+describe('proposeRecipe with a pantry list', () => {
+  const propose = async (pantry: () => Promise<string | null>) => {
+    const calls = stubFetch(happy);
+    const deps = makeDeps();
+    deps.recipes.pantry = pantry;
+    const markdown = MARKDOWN.replace(
+      '  - smetana ke šlehání | 200 ml\n',
+      '  - máslo | 30 g\n  - pepř černý | nebio\n  - citrony | 2 ks | spiz\n  - smetana ke šlehání | 200 ml\n',
+    );
+    const result = await proposeRecipe(deps, { markdown, slug: 'kure', category: 'hlavni-jidlo', stav: 'novinka', actor });
+    const put = calls.find((c) => c.method === 'PUT')!.body as { content: string };
+    const content = Buffer.from(put.content, 'base64').toString('utf8');
+    return { result, nakup: content.split('\n').filter((l) => l.startsWith('  - ')).map((l) => l.slice(4)) };
+  };
+
+  it('marks the shopping list by the current pantry', async () => {
+    const { result, nakup } = await propose(async () => '# Spíž\n\n- máslo\n- černý pepř\n');
+    expect(nakup).toEqual([
+      'kuřecí prsa | 500 g', 'máslo | 30 g | spiz', 'pepř černý | nebio | spiz', 'citrony | 2 ks', 'smetana ke šlehání | 200 ml',
+    ]);
+    expect(result).toMatchObject({ ok: true, pantry: ['máslo', 'pepř černý'], toBuy: ['kuřecí prsa', 'citrony', 'smetana ke šlehání'] });
+  });
+
+  it.each([
+    ['a missing list', async () => null],
+    ['an empty list', async () => '# Spíž\n'],
+    ['a list that cannot be read', async () => { throw new Error('GitHub 502'); }],
+  ])('keeps the marks of the recipe with %s', async (_name, pantry) => {
+    const { result, nakup } = await propose(pantry);
+    expect(result.ok).toBe(true);
+    expect(result.pantry).toBeUndefined();
+    expect(nakup).toContain('máslo | 30 g');
+    expect(nakup).toContain('citrony | 2 ks | spiz');
+  });
+});

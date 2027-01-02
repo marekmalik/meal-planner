@@ -1,4 +1,5 @@
 import { serializeRecipe } from '../recipes/enrich.js';
+import { applyPantry, parsePantry } from '../recipes/pantry.js';
 import { lintRecipe } from '../recipes/lint.js';
 import { ingredientsHash, parseRecipe, splitFrontmatter } from '../recipes/parse.js';
 import { recipesRepoWriter } from '../recipes/githubWrite.js';
@@ -10,6 +11,16 @@ const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 function failure(issues: RecipeIssue[]): ProposeRecipeResult {
   return { ok: false, issues, prUrl: null, branch: null, path: null };
+}
+
+/** Names on the pantry list now. A list that cannot be read must not stop the recipe; it only keeps its own marks. */
+async function pantryNow(deps: Deps): Promise<string[]> {
+  try {
+    return parsePantry((await deps.recipes.pantry?.()) ?? '');
+  } catch (err) {
+    console.warn('pantry list not read:', err instanceof Error ? err.message : err);
+    return [];
+  }
 }
 
 export async function proposeRecipe(
@@ -36,13 +47,16 @@ export async function proposeRecipe(
     const data: Record<string, unknown> = { ...fm.data, stav };
     // Same rule as enrich: a hash only makes sense next to a nakup list the category allows.
     const nakupAllowed = [...CATEGORY_FIELDS[category].required, ...CATEGORY_FIELDS[category].optional].includes('nakup');
-    if (nakupAllowed && Array.isArray(data.nakup) && data.nakup.length > 0) data.nakup_hash = ingredientsHash(fm.body);
-    else if (nakupAllowed) delete data.nakup_hash;
+    const pantry = nakupAllowed && Array.isArray(data.nakup) && data.nakup.length > 0 ? await pantryNow(deps) : [];
+    if (nakupAllowed && Array.isArray(data.nakup) && data.nakup.length > 0) {
+      data.nakup = applyPantry(data.nakup, pantry);
+      data.nakup_hash = ingredientsHash(fm.body);
+    } else if (nakupAllowed) delete data.nakup_hash;
     const normalized = serializeRecipe(data, fm.body, category);
 
     const issues = lintRecipe(path, normalized);
     if (issues.some((i) => i.level === 'error')) return failure(issues);
-    const title = parseRecipe(path, normalized).recipe.title;
+    const { title, nakup } = parseRecipe(path, normalized).recipe;
 
     // Slugs are unique across all category folders, not just within one.
     if ((await deps.recipes.get(slug)) !== null) throw new OpError('conflict', `Recipe ${slug} already exists`);
@@ -60,6 +74,14 @@ export async function proposeRecipe(
         'Zkontrolujte prosím ingredience a nákupní seznam (nakup).',
     });
 
-    return { ok: true, issues: issues.filter((i) => i.level === 'warning'), prUrl, branch, path };
+    const names = (spiz: boolean) => nakup.filter((n) => n.spiz === spiz).map((n) => n.dotaz);
+    return {
+      ok: true,
+      issues: issues.filter((i) => i.level === 'warning'),
+      prUrl,
+      branch,
+      path,
+      ...(pantry.length > 0 ? { pantry: names(true), toBuy: names(false) } : {}),
+    };
   });
 }

@@ -177,3 +177,16 @@ describe('needsEnrich', () => {
     expect(needsEnrich(result.raw.replace('400 g vařené cizrny', '500 g vařené cizrny'), CHANA_PATH)).toBe(true);
   });
 });
+
+describe('enrichRecipe with a pantry list', () => {
+  it('marks the shopping list by the pantry, also one that is kept', async () => {
+    const raw = '# Chana masala\n\n### Ingredience\n\n- citron\n';
+    const llm = fakeLlm({ ...MODEL_OUTPUT, nakup: ['citron | 1 ks | spiz', 'pepř černý'] });
+    const first = await enrichRecipe(raw, CHANA_PATH, llm, { pantry: ['černý pepř'] });
+    expect(parseRecipe(CHANA_PATH, first.raw).recipe.nakup.map((n) => n.raw)).toEqual(['citron | 1 ks', 'pepř černý | spiz']);
+    expect(llm.prompts[0]).toContain('"citron | 1 ks"');
+
+    const second = await enrichRecipe(first.raw, CHANA_PATH, llm, { pantry: ['citrony'] });
+    expect(parseRecipe(CHANA_PATH, second.raw).recipe.nakup.map((n) => n.raw)).toEqual(['citron | 1 ks | spiz', 'pepř černý']);
+  });
+});
