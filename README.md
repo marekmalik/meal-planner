@@ -13,6 +13,19 @@ The emails and web pages are in Czech. This is a personal project, shared as it 
 - Claude can also add and correct recipes. It never writes to the `main` branch of the recipe repository. It opens a pull request and the recipe is used once you merge it.
 - Settings, past plans and encrypted tokens live in Supabase. Nothing personal is stored in this repository.
 
+## Which AI does what
+
+| What happens | Who chooses |
+|---|---|
+| Weekly plan, or swapping a dish | The rules in the code prepare up to 8 valid options and Google Gemini picks the most varied one |
+| Cart button in the email | Google Gemini picks the products and amounts from the Rohlík search results |
+| Filling the cart in a chat with Claude | Claude picks the products, Gemini is not used |
+
+- Gemini is optional. Without `GEMINI_API_KEY`, or when Gemini fails, the rules choose alone.
+- Gemini receives recipe details, recently cooked dishes and your note for the AI. For the cart it receives the shopping list and the offered products, marked with what you bought before.
+- Claude connects as a custom connector and runs in your own Claude account. The server never calls Claude and needs no Claude key or subscription token.
+- The one exception is the optional local command `mp enrich`, which fills in missing recipe details. It calls the Claude API and needs an `ANTHROPIC_API_KEY` from the Claude Console.
+
 ## Run your own
 
 You need Node 22 or newer, a Supabase project, a Vercel project, a Gmail account with an app password, and a GitHub repository for the recipes. The app works in Prague time and the cart works only with rohlik.cz.
@@ -125,7 +138,9 @@ Claude can also change a recipe's status, or review all recipes and propose fixe
 | `TOKEN_ENC_KEY` | 32 random bytes in base64, for example from `openssl rand -base64 32` |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | The GitHub OAuth app |
 | `ALLOWED_GITHUB_LOGINS` | GitHub user names that may sign in, separated by commas |
-| `GEMINI_API_KEY` | Optional, lets AI choose products and meals |
+| `GEMINI_API_KEY` | Optional, a Google AI Studio key that lets Gemini choose products and meals |
+| `GEMINI_MODEL`, `GEMINI_MEAL_MODEL` | Optional, other Gemini models for products and for meals |
+| `ANTHROPIC_API_KEY` | Optional, only for the local command `mp enrich` |
 
 `.env.example` lists them all. Real values belong in Vercel and in `.env.local`, which git ignores. Never commit them.
 
