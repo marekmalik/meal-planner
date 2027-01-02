@@ -62,6 +62,8 @@ Each category allows only its own keys; any other key is a lint error (`field <k
 
 A main dish without `cas_min`, `bilkovina`, `omacka` or `nakup` is never picked for the plan.
 
+`bilkovina` names the main source of protein, in meatless dishes too. A dish built on cheese, such as halloumi, mozzarella or ricotta, is `syr`, and one built on chickpeas, lentils or beans is `lusteniny`. Use `bez-masa` only when a meatless dish has no notable source of protein.
+
 ### `hlavni-jidlo` (`recepty/hlavni-jidla/`)
 
 ```yaml
@@ -69,7 +71,7 @@ A main dish without `cas_min`, `bilkovina`, `omacka` or `nakup` is never picked 
 stav: novinka          # required; overeno | novinka | archiv
 porce: 4               # required; positive integer
 cas_min: 30            # required; total time in minutes
-bilkovina: kure        # required; kure | hovezi | veprove | ryba | morske-plody | kruta | kachna | husa | kralik | lusteniny | vejce | tofu | bez-masa
+bilkovina: kure        # required; kure | hovezi | veprove | ryba | morske-plody | kruta | kachna | husa | kralik | lusteniny | vejce | syr | tofu | bez-masa
 omacka: smetanova      # required; smetanova | rajcatova | kokosova | vyvarova | asijska | olejova | bez-omacky | jina
 priprava: panev        # optional; panev | hrnec | trouba | pomaly-hrnec | wok | bez-vareni
 kuchyne:               # optional; free text
@@ -89,7 +91,7 @@ nakup_hash:            # optional; written by mp enrich
 stav: novinka          # required; overeno | novinka | archiv
 porce: 4               # required; positive integer
 cas_min: 30            # optional; total time in minutes
-bilkovina: kure        # optional; kure | hovezi | veprove | ryba | morske-plody | kruta | kachna | husa | kralik | lusteniny | vejce | tofu | bez-masa
+bilkovina: kure        # optional; kure | hovezi | veprove | ryba | morske-plody | kruta | kachna | husa | kralik | lusteniny | vejce | syr | tofu | bez-masa
 kuchyne:               # optional; free text
 zdroj:                 # optional; source URL
 stitky: []             # optional; e.g. [rychle, pro-hosty]
@@ -125,7 +127,7 @@ nakup_hash:            # optional; written by mp enrich
 stav: novinka          # required; overeno | novinka | archiv
 porce: 4               # required; positive integer
 cas_min: 30            # optional; total time in minutes
-bilkovina: kure        # optional; kure | hovezi | veprove | ryba | morske-plody | kruta | kachna | husa | kralik | lusteniny | vejce | tofu | bez-masa
+bilkovina: kure        # optional; kure | hovezi | veprove | ryba | morske-plody | kruta | kachna | husa | kralik | lusteniny | vejce | syr | tofu | bez-masa
 kuchyne:               # optional; free text
 zdroj:                 # optional; source URL
 stitky: []             # optional; e.g. [rychle, pro-hosty]

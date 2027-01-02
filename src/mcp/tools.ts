@@ -575,7 +575,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
           .min(1)
           .optional()
           .describe(
-            `Main proteins the weekly plan may pick (replaces the whole list). The meat-only default is ${DEFAULT_ALLOWED_BILKOVINA.join(', ')}. To allow vegetarian dishes add bez-masa, lusteniny, vejce and tofu. Applies to main dishes only.`,
+            `Main proteins the weekly plan may pick (replaces the whole list). The meat-only default is ${DEFAULT_ALLOWED_BILKOVINA.join(', ')}. To allow vegetarian dishes add lusteniny, vejce, syr, tofu and bez-masa (meatless with no notable protein). Applies to main dishes only.`,
           ),
         novinky: z
           .enum(NOVINKY_MODES)

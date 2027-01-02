@@ -19,7 +19,7 @@ export const RECIPE_TYP = [
   'snidane', 'svacina', 'priloha', 'dezert', 'peceni', 'svatky', 'zavarenina',
 ] as const;
 export const RECIPE_STAV = ['overeno', 'novinka', 'archiv'] as const;
-export const BILKOVINA = ['kure', 'hovezi', 'veprove', 'ryba', 'morske-plody', 'kruta', 'kachna', 'husa', 'kralik', 'lusteniny', 'vejce', 'tofu', 'bez-masa'] as const;
+export const BILKOVINA = ['kure', 'hovezi', 'veprove', 'ryba', 'morske-plody', 'kruta', 'kachna', 'husa', 'kralik', 'lusteniny', 'vejce', 'syr', 'tofu', 'bez-masa'] as const;
 export const OMACKA = ['smetanova', 'rajcatova', 'kokosova', 'vyvarova', 'asijska', 'olejova', 'bez-omacky', 'jina'] as const;
 export const PRIPRAVA = ['panev', 'hrnec', 'trouba', 'pomaly-hrnec', 'wok', 'bez-vareni'] as const;
 

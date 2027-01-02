@@ -106,7 +106,7 @@ export function needsEnrich(raw: string, path: string): boolean {
 }
 
 const FIELD_HELP: Record<string, string> = {
-  bilkovina: '- bilkovina: the main protein; use "bez-masa" for vegetarian dishes.',
+  bilkovina: '- bilkovina: the main source of protein, also in meatless dishes ("syr" = cheese, "lusteniny" = legumes); use "bez-masa" only when a meatless dish has no notable source of protein.',
   omacka: '- omacka: the sauce base ("smetanova" = cream; "bez-omacky" = dry dishes like salads or roasted vegetables).',
   cas_min: '- cas_min: the total time in minutes including passive time, taken from the recipe metadata when present.',
   porce: '- porce: number of portions.',
