@@ -20,11 +20,16 @@ Every recipe file also starts with a YAML frontmatter block that the meal planne
 
 Use a level-one headline (`#`) with the Czech name of the dish.
 
+When the recipe counts on something already prepared, such as baked pumpkin or cooked chickpeas, and its steps do not say how to make it, put an Obsidian callout right below the title, above the source. Say what has to be ready, how to make it or what to buy instead, and whether the total time leaves it out.
+
+- First line: `> [!warning] Připravte předem`
+- Example of the next line: `> Recept počítá se **450 g už uvařené cizrny**. Nejjednodušší je použít cizrnu z konzervy.`
+
 ## Section 2 — Source
 
 This section is conditional:
 
-- **URL input**: Always include it on the line immediately below the title, formatted as a Markdown link with the recipe name and site name as link text
+- **URL input**: Always include it immediately below the title (or the callout), formatted as a Markdown link with the recipe name and site name as link text
   - Example: `[Recipe Name | Site Name](https://example.com/recipe-url)`
 - **Screenshot, photo, PDF, or other file**: If a source is identifiable from the content (book title, magazine name, brand, website name, author), mention it as plain text below the title
 - **No identifiable source**: Skip this section entirely
@@ -118,5 +123,6 @@ The recipe output uses these Markdown elements only:
 - Italics only for the side-dish line in the ingredient list
 - Checkbox markers (`- [ ]`) for the pre-cooking preparation checklist
 - A blockquote (`> **Důležité:** …`) for an important warning the cook must not miss, placed right before the step it concerns
+- An Obsidian callout (`> [!warning] Připravte předem`) below the title for something that has to be ready beforehand
 
 Do not use emojis, code blocks, tables, or horizontal rules.

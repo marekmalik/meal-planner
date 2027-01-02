@@ -46,6 +46,24 @@ Images go in `recepty/_img/` and are linked from the end of the body as `![](../
 
 Each category allows only its own keys; any other key is a lint error (`field <key> is not used for <category>`). Required keys are marked `required`, the rest are optional.
 
+### What the app does with each key
+
+| Key | Use |
+|---|---|
+| `stav` | The weekly plan picks only `overeno` and `novinka`, never `archiv`. Settings decide how often and on which days a `novinka` is planned. |
+| `porce` | Shown in the email. |
+| `cas_min` | Shown in the email. On weekdays the plan prefers dishes within the time limit from the settings, 45 minutes by default. |
+| `bilkovina` | Decides whether the settings allow a main dish, and keeps the same protein from repeating in a week when there are enough recipes. |
+| `omacka` | Keeps the same sauce from repeating in a week when there are enough recipes. |
+| `priprava`, `kuchyne`, `stitky` | Given to the AI that picks the most varied week. The fixed rules do not use them. |
+| `nakup` | Fills the Rohlík cart. Without it the dish has no cart button in the email. The AI also sees the items that are not `spiz`. |
+| `nakup_hash` | Lets `mp lint` notice that the ingredients changed and the shopping list may be out of date. |
+| `zdroj` | Information only. |
+
+A main dish without `cas_min`, `bilkovina`, `omacka` or `nakup` is never picked for the plan.
+
+`bilkovina` names the main source of protein, in meatless dishes too. A dish built on cheese, such as halloumi, mozzarella or ricotta, is `syr`, and one built on chickpeas, lentils or beans is `lusteniny`. Use `bez-masa` only when a meatless dish has no notable source of protein.
+
 ### `hlavni-jidlo` (`recepty/hlavni-jidla/`)
 
 ```yaml
@@ -53,7 +71,7 @@ Each category allows only its own keys; any other key is a lint error (`field <k
 stav: novinka          # required; overeno | novinka | archiv
 porce: 4               # required; positive integer
 cas_min: 30            # required; total time in minutes
-bilkovina: kure        # required; kure | hovezi | veprove | ryba | morske-plody | kruta | kachna | husa | kralik | lusteniny | vejce | tofu | bez-masa
+bilkovina: kure        # required; kure | hovezi | veprove | ryba | morske-plody | kruta | kachna | husa | kralik | lusteniny | vejce | syr | tofu | bez-masa
 omacka: smetanova      # required; smetanova | rajcatova | kokosova | vyvarova | asijska | olejova | bez-omacky | jina
 priprava: panev        # optional; panev | hrnec | trouba | pomaly-hrnec | wok | bez-vareni
 kuchyne:               # optional; free text
@@ -73,7 +91,7 @@ nakup_hash:            # optional; written by mp enrich
 stav: novinka          # required; overeno | novinka | archiv
 porce: 4               # required; positive integer
 cas_min: 30            # optional; total time in minutes
-bilkovina: kure        # optional; kure | hovezi | veprove | ryba | morske-plody | kruta | kachna | husa | kralik | lusteniny | vejce | tofu | bez-masa
+bilkovina: kure        # optional; kure | hovezi | veprove | ryba | morske-plody | kruta | kachna | husa | kralik | lusteniny | vejce | syr | tofu | bez-masa
 kuchyne:               # optional; free text
 zdroj:                 # optional; source URL
 stitky: []             # optional; e.g. [rychle, pro-hosty]
@@ -109,7 +127,7 @@ nakup_hash:            # optional; written by mp enrich
 stav: novinka          # required; overeno | novinka | archiv
 porce: 4               # required; positive integer
 cas_min: 30            # optional; total time in minutes
-bilkovina: kure        # optional; kure | hovezi | veprove | ryba | morske-plody | kruta | kachna | husa | kralik | lusteniny | vejce | tofu | bez-masa
+bilkovina: kure        # optional; kure | hovezi | veprove | ryba | morske-plody | kruta | kachna | husa | kralik | lusteniny | vejce | syr | tofu | bez-masa
 kuchyne:               # optional; free text
 zdroj:                 # optional; source URL
 stitky: []             # optional; e.g. [rychle, pro-hosty]
