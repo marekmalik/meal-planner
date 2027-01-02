@@ -40,7 +40,7 @@ function isPayload(v: unknown): v is ActionTokenPayload {
   if (typeof v !== 'object' || v === null) return false;
   const o = v as Record<string, unknown>;
   return (
-    (o.kind === 'cart' || o.kind === 'reroll') &&
+    (o.kind === 'cart' || o.kind === 'reroll' || o.kind === 'pantry') &&
     typeof o.planId === 'string' &&
     typeof o.target === 'string' &&
     TARGET_RE.test(o.target) &&

@@ -6,6 +6,7 @@ import { OpError, type Actor, type Deps, type PantryView, type UpdatePantryResul
 
 const MAX_ITEMS = 50;
 const MAX_NAME = 60;
+const MAX_WRITE_ATTEMPTS = 3;
 
 const NEW_LIST = '# Spíž\n\nSuroviny, které máme doma. Do košíku se nepřidávají.\n';
 
@@ -14,16 +15,26 @@ export async function getPantry(deps: Deps): Promise<PantryView> {
   return { exists: raw !== null, items: raw === null ? [] : parsePantry(raw) };
 }
 
+/** Whether the name can stand on a line of the list and be read back unchanged. */
+export function isPantryName(name: string): boolean {
+  return name.length <= MAX_NAME && !name.includes('|') && !/[\r\n]/.test(name) && pantryName(`- ${name}`) === name;
+}
+
 function names(list: string[]): string[] {
   const seen = new Map<string, string>();
   for (const value of list) {
     const name = value.trim();
-    if (name.length > MAX_NAME || name.includes('|') || /[\r\n]/.test(name) || pantryName(`- ${name}`) !== name) {
-      throw new OpError('invalid', `Invalid ingredient name "${name.slice(0, MAX_NAME)}"`);
-    }
+    if (!isPantryName(name)) throw new OpError('invalid', `Invalid ingredient name "${name.slice(0, MAX_NAME)}"`);
     if (!seen.has(ingredientKey(name))) seen.set(ingredientKey(name), name);
   }
   return [...seen.values()];
+}
+
+/** The list with new items at its end; everything that was there stays as it is. */
+function append(raw: string, added: string[]): string {
+  const kept = raw.trimEnd();
+  const endsWithItem = pantryName(kept.split('\n').at(-1)!) !== null;
+  return `${[kept, ...(added.length > 0 && !endsWithItem ? [''] : []), ...added.map((n) => `- ${n}`)].join('\n')}\n`;
 }
 
 /** What the recipes mark as pantry today: a new list starts with it, so that nothing starts to be bought by surprise. */
@@ -66,10 +77,8 @@ export async function updatePantry(
         const name = pantryName(line);
         return name === null || !removeKeys.has(ingredientKey(name));
       })
-      .join('\n')
-      .trimEnd();
-    const endsWithItem = pantryName(kept.split('\n').at(-1)!) !== null;
-    const content = `${[kept, ...(added.length > 0 && !endsWithItem ? [''] : []), ...added.map((n) => `- ${n}`)].join('\n')}\n`;
+      .join('\n');
+    const content = append(kept, added);
     if (parsePantry(content).length === 0) {
       throw new OpError('invalid', 'The list would be empty, and an empty list means that the recipes keep their own pantry marks');
     }
@@ -90,5 +99,29 @@ export async function updatePantry(
       body: `Změnu seznamu spíže požádal uživatel ${actor.id} přes Clauda (${what}). Platí po sloučení.`,
     });
     return { added, removed, unchanged, prUrl };
+  });
+}
+
+/**
+ * Adds to the pantry list on main at once, without a pull request: only for the household's own tap in the email.
+ * Returns the whole list as it is after the change.
+ */
+export async function addToPantryList(deps: Deps, args: { add: string[]; actor: Actor }): Promise<{ added: string[]; items: string[] }> {
+  return audited(deps, args.actor, 'add_to_pantry_list', { add: args.add }, async () => {
+    const wanted = names(args.add);
+    if (wanted.length === 0 || wanted.length > MAX_ITEMS) throw new OpError('invalid', `Give 1–${MAX_ITEMS} ingredients to add`);
+    const { recipesDir, recipesRepo, githubToken } = deps.config;
+    const github = recipesRepoWriter({ recipesRepo, githubToken });
+    for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt++) {
+      const current = await github.readPantry(recipesDir);
+      const items = current ? parsePantry(current.raw) : [];
+      // The first item of an empty list would take the pantry marks off everything else.
+      if (!current || items.length === 0) throw new OpError('not_found', 'The household has no pantry list');
+      const known = new Set(items.map(ingredientKey));
+      const added = wanted.filter((n) => !known.has(ingredientKey(n)));
+      if (added.length === 0) return { added, items };
+      if (await github.appendToPantry(recipesDir, current, append(current.raw, added))) return { added, items: [...items, ...added] };
+    }
+    throw new OpError('conflict', 'The pantry list keeps changing');
   });
 }

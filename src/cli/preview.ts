@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { sampleEmailInput } from '../email/sample.js';
 import { renderWeeklyEmail, type WeeklyEmailInput } from '../email/template.js';
-import { cartResultPage, confirmPage } from '../web/pages.js';
+import { cartResultPage, confirmPage, pantryOfferPage } from '../web/pages.js';
 import type { CartLine, CartResult, NakupItem, RohlikProduct } from '../types.js';
 
 function nakup(raw: string, dotaz: string, spiz = false): NakupItem {
@@ -78,7 +78,11 @@ export function registerPreview(program: Command, liveInput?: () => Promise<Week
     .description('Render the weekly email and web pages into .preview/ and open the email')
     .option('--live', 'use the live plan input instead of sample data')
     .action(async (opts: { live?: boolean }) => {
-      const input = opts.live && liveInput ? await liveInput() : sampleEmailInput();
+      const offered = ['garam masala', 'worcesterská omáčka', 'sezamová semínka', 'kořenicí směs na pečené brambory'];
+      const input =
+        opts.live && liveInput
+          ? await liveInput()
+          : { ...sampleEmailInput(), pantryOffer: { names: offered, url: 'https://example.invalid/a/pantry' } };
       const email = renderWeeklyEmail(input);
       const titles = input.days.map((d) => d.recipe.title);
 
@@ -104,6 +108,13 @@ export function registerPreview(program: Command, liveInput?: () => Promise<Week
         [
           'cart-result.html',
           await cartResultPage(sampleCartResult(), { cartUrl: 'https://www.rohlik.cz/', againPath: '/api/a/preview' }).text(),
+        ],
+        [
+          'pantry-offer.html',
+          await pantryOfferPage({
+            items: offered.map((name, i) => ({ name, inPantry: i === 1 })),
+            path: () => '/api/a/preview',
+          }).text(),
         ],
       ];
 

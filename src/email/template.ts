@@ -21,6 +21,8 @@ export interface WeeklyEmailInput {
   /** '' when no recipe has a shopping list. */
   cartAllUrl: string;
   novinkyToConfirm: { title: string; recipeUrl: string }[];
+  /** Bought ingredients offered for the pantry list and the page that adds them; absent = nothing to offer. */
+  pantryOffer?: { names: string[]; url: string };
   isUpdate: boolean;
   /** The email plans only a part of the week. */
   partial?: boolean;
@@ -66,14 +68,16 @@ function pantryItems(recipe: Recipe): string[] {
   return recipe.nakup.filter((n) => n.spiz).map((n) => n.dotaz);
 }
 
-function button(href: string, label: string, kind: 'primary' | 'secondary'): string {
+const BUTTON_CLASS = { primary: 'b1', secondary: 'b2', band: 'b3' };
+
+function button(href: string, label: string, kind: 'primary' | 'secondary' | 'band'): string {
   const primary = kind === 'primary';
-  const bg = primary ? LIGHT.actionBg : LIGHT.bg;
+  const bg = primary ? LIGHT.actionBg : kind === 'band' ? LIGHT.band : LIGHT.bg;
   const border = primary ? LIGHT.actionBg : LIGHT.control;
   const color = primary ? LIGHT.actionText : LIGHT.text;
   // The side padding stays small so that two buttons fit a phone whose client ignores the style elements.
   return (
-    `<td class="b ${primary ? 'b1' : 'b2'}" align="center" bgcolor="${bg}" style="background:${bg};border:1px solid ${border};border-radius:8px;mso-padding-alt:12px 32px;">` +
+    `<td class="b ${BUTTON_CLASS[kind]}" align="center" bgcolor="${bg}" style="background:${bg};border:1px solid ${border};border-radius:8px;mso-padding-alt:12px 32px;">` +
     `<a href="${escapeHtml(href)}" class="${primary ? 'b1t' : 't'}" style="display:block;padding:11px 15px;color:${color};font-size:16px;line-height:24px;font-weight:600;text-decoration:none;">` +
     `${escapeHtml(label)}</a></td>`
   );
@@ -103,6 +107,11 @@ function cartAllHint(input: WeeklyEmailInput): string {
   if (lists < 2) return '';
   const recipes = input.days.length === 2 ? 'oba recepty' : 'všechny recepty';
   return `Pro ${recipes} použijte toto tlačítko. Společné suroviny se tak nekoupí dvakrát.`;
+}
+
+/** The offer to show; undefined when there is nothing to offer. */
+function shownOffer(input: WeeklyEmailInput): WeeklyEmailInput['pantryOffer'] {
+  return input.pantryOffer && input.pantryOffer.names.length > 0 ? input.pantryOffer : undefined;
 }
 
 function footer(input: WeeklyEmailInput): string {
@@ -182,8 +191,8 @@ const MSO_CSS =
   'td,a,h1,h2,h3,h4,p{font-family:Arial,sans-serif!important}td{font-size:16px;line-height:24px}td.p{padding-left:32px!important;padding-right:32px!important}';
 
 /** Outlook marks an element whose text color it changed with data-ogsc and one whose background it changed with data-ogsb. */
-function colorRules(p: Palette): { outlook: '[data-ogsc]' | '[data-ogsb]'; css: string }[] {
-  return [
+function colorRules(p: Palette, withOffer: boolean): { outlook: '[data-ogsc]' | '[data-ogsb]'; css: string }[] {
+  const rules: ReturnType<typeof colorRules> = [
     { outlook: '[data-ogsb]', css: `.bg{background-color:${p.bg}!important}` },
     { outlook: '[data-ogsb]', css: `.band{background-color:${p.band}!important}` },
     { outlook: '[data-ogsc]', css: `.t{color:${p.text}!important}` },
@@ -194,11 +203,13 @@ function colorRules(p: Palette): { outlook: '[data-ogsc]' | '[data-ogsb]'; css: 
     { outlook: '[data-ogsc]', css: `.b1t{color:${p.actionText}!important}` },
     { outlook: '[data-ogsb]', css: `.b2{background-color:${p.bg}!important;border-color:${p.control}!important}` },
   ];
+  if (withOffer) rules.push({ outlook: '[data-ogsb]', css: `.b3{background-color:${p.band}!important;border-color:${p.control}!important}` });
+  return rules;
 }
 
 /** Separate style elements, because Gmail drops a whole one when it does not understand something in it. */
-function styleElements(): string {
-  const dark = colorRules(DARK);
+function styleElements(withOffer: boolean): string {
+  const dark = colorRules(DARK, withOffer);
   return (
     `<style>${RESPONSIVE_CSS}</style>` +
     `<style>:root{color-scheme:light dark}@media (prefers-color-scheme:dark){${dark.map((r) => r.css).join('')}}</style>` +
@@ -213,6 +224,14 @@ function renderHeaderHtml(input: WeeklyEmailInput): string {
   html += `<h1 style="margin:0;font-size:28px;line-height:34px;font-weight:700;">${escapeHtml(nbsp(input.weekLabel))}</h1>`;
   if (input.isUpdate) {
     html += `<div class="band t" style="margin:16px 0 0;padding:12px 16px;border-radius:8px;background:${LIGHT.band};color:${LIGHT.text};">Jedno jídlo bylo vyměněno. Ostatní zůstává.</div>`;
+  }
+  const offer = shownOffer(input);
+  if (offer) {
+    html += `<div class="band t" style="margin:16px 0 0;padding:16px;border-radius:8px;background:${LIGHT.band};color:${LIGHT.text};">`;
+    html += `<h2 style="margin:0 0 8px;font-size:18px;line-height:24px;font-weight:600;">Nově doma</h2>`;
+    html += `<p style="margin:0 0 8px;">${escapeHtml(offer.names.join(', '))}</p>`;
+    html += `<p class="m" style="margin:0;color:${LIGHT.muted};">Co přidáte do spíže, se znovu nekoupí.</p>`;
+    html += `${buttonRow([button(offer.url, 'Vybrat do spíže', 'band')], 8)}</div>`;
   }
   if (input.cartAllUrl !== '') {
     html += buttonRow([button(input.cartAllUrl, cartAllLabel(input), 'primary')], 16);
@@ -242,7 +261,7 @@ function renderHtml(input: WeeklyEmailInput): string {
     `<!doctype html>` +
     `<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
     `<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">` +
-    `<title>${escapeHtml(renderSubject(input))}</title>${styleElements()}</head>` +
+    `<title>${escapeHtml(renderSubject(input))}</title>${styleElements(shownOffer(input) !== undefined)}</head>` +
     `<body class="bg" style="margin:0;padding:0;background:${LIGHT.bg};font-family:${FONT};-webkit-text-size-adjust:100%;">` +
     // Classic Outlook ignores max-width, so it gets a table with a fixed width.
     `<!--[if mso]><table role="presentation" width="640" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->` +
@@ -256,6 +275,13 @@ function renderText(input: WeeklyEmailInput): string {
   const lines: string[] = [];
   lines.push(`${heading(input)}: ${input.weekLabel}`);
   if (input.isUpdate) lines.push('Jedno jídlo bylo vyměněno. Ostatní zůstává.');
+  const offer = shownOffer(input);
+  if (offer) {
+    lines.push('');
+    lines.push(`Nově doma: ${offer.names.join(', ')}`);
+    lines.push('Co přidáte do spíže, se znovu nekoupí.');
+    lines.push(`Vybrat do spíže: ${offer.url}`);
+  }
   if (input.cartAllUrl !== '') {
     lines.push('');
     lines.push(`${cartAllLabel(input)}: ${input.cartAllUrl}`);

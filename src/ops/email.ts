@@ -5,16 +5,30 @@ import type { ActionKind, ActionTarget, Plan, SlotKey } from '../types.js';
 import {
   capitalize, currentItems, currentSlots, itemKey, mealLabel, recipesBySlug, recipeUrl, recipientsFor, targetOf, todayPrague,
 } from './common.js';
+import { countOffers, pantryOffers, type PantryOffer } from './pantryOffers.js';
 import type { Deps } from './types.js';
 
-export async function createActionLink(deps: Deps, plan: Plan, kind: ActionKind, target: ActionTarget): Promise<string> {
+export async function createActionLink(deps: Deps, plan: Plan, kind: ActionKind, target: ActionTarget, result?: unknown): Promise<string> {
   const nonce = newNonce();
   await deps.repo.createAction({ nonce, kind, planId: plan.id, target });
+  if (result !== undefined) await deps.repo.finishAction(nonce, result);
   const token = signToken(
     { kind, planId: plan.id, target, nonce, exp: Math.floor(linkExpiry(plan.weekStart).getTime() / 1000) },
     deps.config.linkSigningKey,
   );
   return `${deps.config.appUrl}/a/${token}`;
+}
+
+/** Best effort: an email without the offer beats no email. */
+async function pantryOfferFor(deps: Deps, plan: Plan): Promise<{ offers: PantryOffer[]; url: string } | null> {
+  const offers = await pantryOffers(deps);
+  if (offers.length === 0) return null;
+  try {
+    return { offers, url: await createActionLink(deps, plan, 'pantry', 'all', { offered: offers.map((o) => o.name) }) };
+  } catch (err) {
+    console.error('email: pantry link failed:', err instanceof Error ? err.message : err);
+    return null;
+  }
 }
 
 export async function sendPlanEmail(
@@ -67,12 +81,14 @@ export async function sendPlanEmail(
     novinkyToConfirm.push({ title: r.title, recipeUrl: recipeUrl(deps, r) });
   }
 
+  const offer = opts.isUpdate ? null : await pantryOfferFor(deps, plan);
   const settings = await deps.repo.getSettings();
   const rendered = renderWeeklyEmail({
     weekLabel,
     days,
     cartAllUrl,
     novinkyToConfirm,
+    ...(offer ? { pantryOffer: { names: offer.offers.map((o) => o.name), url: offer.url } } : {}),
     isUpdate: opts.isUpdate,
     ...(plan.part ? { partial: true } : {}),
     ...((plan.part ? plan.weekStart > weekStartOf(today) : sendsWeekAhead(settings)) ? { expiresLabel: formatDateCs(dateOfDay(plan.weekStart, 'sun')) } : {}),
@@ -84,5 +100,6 @@ export async function sendPlanEmail(
     text: rendered.text,
     inReplyTo: opts.isUpdate ? plan.emailMessageId : null,
   });
+  if (offer) await countOffers(deps, offer.offers);
   return messageId;
 }

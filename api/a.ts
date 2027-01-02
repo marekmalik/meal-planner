@@ -3,6 +3,7 @@ import { verifyToken, type ActionTokenPayload } from '../src/links/token.js';
 import { alert } from '../src/ops/alerts.js';
 import { addPantryItem, addToCart, pantryItems } from '../src/ops/cart.js';
 import { currentItems, itemKey, itemsForTarget, recipeUrl, targetLabelCs } from '../src/ops/common.js';
+import { acceptOffers, offerState } from '../src/ops/pantryOffers.js';
 import { rerollDay } from '../src/ops/reroll.js';
 import { OpError, type Actor, type Deps } from '../src/ops/types.js';
 import type { ActionRow, SlotKey } from '../src/types.js';
@@ -11,6 +12,7 @@ import {
   cartResultPage,
   confirmPage,
   errorPage,
+  pantryOfferPage,
   pantryResultPage,
   rerollResultPage,
   type PantryButtons,
@@ -18,6 +20,7 @@ import {
 } from '../src/web/pages.js';
 
 const CART_URL = 'https://www.rohlik.cz/objednavka/prehled-kosiku';
+const PANTRY_ERROR = 'Seznam spíže se teď nepodařilo načíst nebo uložit. Zkuste to prosím za chvíli znovu.';
 const GENERIC_ERROR = 'Něco se pokazilo. Zkuste to prosím za chvíli znovu.';
 
 const OP_ERROR_PAGES: Record<string, { status: number; message: string }> = {
@@ -86,12 +89,14 @@ async function handle(req: Request): Promise<Response> {
     action.planId !== payload.planId ||
     action.kind !== payload.kind ||
     action.target !== payload.target ||
-    (action.kind === 'reroll' && action.target === 'all')
+    (action.kind === 'reroll' && action.target === 'all') ||
+    (action.kind === 'pantry' && action.target !== 'all')
   ) {
     return errorPage(404, 'Tahle akce neexistuje.');
   }
 
   const actionPath = `/a/${token}`;
+  if (action.kind === 'pantry') return handlePantryOffer(req, deps, action, actionPath);
   const againPath = action.kind === 'cart' ? `/a/${token}?again=1` : null;
 
   if (req.method === 'GET') {
@@ -209,6 +214,37 @@ async function handlePantry(deps: Deps, action: ActionRow, actionPath: string, d
     }
     await alert(deps, 'přidání ze spíže', errorMessage(err));
     return errorPage(500, GENERIC_ERROR);
+  }
+}
+
+/** Opening the link only shows the offer. A tap adds to the pantry list, and only what this email offered. */
+async function handlePantryOffer(req: Request, deps: Deps, action: ActionRow, actionPath: string): Promise<Response> {
+  const list = (action.result as { offered?: unknown } | null)?.offered;
+  const offered = Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
+  try {
+    const params = new URL(req.url).searchParams;
+    let state = await offerState(deps, offered);
+    if (req.method === 'POST') {
+      const wanted = params.get('add');
+      const all = params.get('all') === '1';
+      if (all === (wanted !== null) || (wanted !== null && !offered.includes(wanted))) {
+        return errorPage(400, 'Tahle surovina v nabídce není.');
+      }
+      const add = all ? state.filter((i) => !i.inPantry).map((i) => i.name) : [wanted!];
+      if (add.length > 0) {
+        const actor: Actor = { kind: 'link', id: action.nonce.slice(0, 8) };
+        state = await acceptOffers(deps, { offered, add, actor });
+      }
+    }
+    return pantryOfferPage({
+      items: state,
+      path: (name) => `${actionPath}?${name === null ? 'all=1' : `add=${encodeURIComponent(name)}`}`,
+    });
+  } catch (err) {
+    if (err instanceof OpError && err.code === 'not_found') return errorPage(409, 'Seznam spíže v kuchařce není.');
+    if (err instanceof OpError && err.code === 'conflict') return errorPage(409, PANTRY_ERROR);
+    await alert(deps, 'přidání do spíže', errorMessage(err));
+    return errorPage(502, PANTRY_ERROR);
   }
 }
 

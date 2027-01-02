@@ -238,7 +238,8 @@ export interface HistoryEntry {
   stav: RecipeStav | null;
 }
 
-export type ActionKind = 'cart' | 'reroll';
+/** `pantry` opens the page that adds bought ingredients to the pantry list; its offered names are in the action's result. */
+export type ActionKind = 'cart' | 'reroll' | 'pantry';
 export type ActionTarget = SlotKey | 'all';
 
 export interface ActionRow {
@@ -272,6 +273,21 @@ export interface AuditEntry {
   params: unknown;
   ok: boolean;
   result: unknown;
+}
+
+/** An ingredient the app put in the cart, the source of the pantry offers in the email. */
+export interface BoughtItem {
+  /** The ingredient as the recipe or Claude named it. */
+  query: string;
+  productId: number;
+  productName: string;
+  boughtAt: string;
+  /** The AI's verdict: most of the pack stays at home and keeps for months. null = not judged yet. */
+  keeps: boolean | null;
+  /** Emails that offered it since it was last bought. */
+  offers: number;
+  /** When the household added it to the pantry list from an email; null = not since it was last bought. */
+  inPantryAt: string | null;
 }
 
 /** Database access (implemented by src/db/repo.ts on Supabase). */
@@ -311,6 +327,12 @@ export interface Repo {
 
   getProductPrefs(queries: string[]): Promise<Map<string, number>>;
   setProductPref(query: string, productId: number, productName: string): Promise<void>;
+
+  /** Remembers what went to the cart. Buying an ingredient again starts its offers anew and keeps the AI's verdict. */
+  recordBought(items: { query: string; productId: number; productName: string }[]): Promise<void>;
+  /** Everything the app has put in the cart, newest first. */
+  listBought(): Promise<BoughtItem[]>;
+  updateBought(query: string, patch: Partial<Pick<BoughtItem, 'keeps' | 'offers' | 'inPantryAt'>>): Promise<void>;
 
   /** Decrypted secret and its version. */
   getSecret(name: string): Promise<{ value: string; version: number } | null>;
@@ -398,6 +420,19 @@ export interface MealChoice {
 /** Picks the most varied option; must return an index from request.options. */
 export interface MealChooser {
   choose(request: MealChoiceRequest): Promise<MealChoice>;
+}
+
+/** One bought ingredient the pantry judge decides about. */
+export interface PantryCandidate {
+  /** Echoed back; unique within one judge() call. */
+  key: string;
+  ingredient: string;
+  product: string;
+}
+
+/** Decides which bought ingredients keep for months and are used up slowly. A key missing from the result was not judged. */
+export interface PantryJudge {
+  judge(items: PantryCandidate[]): Promise<Map<string, boolean>>;
 }
 
 /** One search result offered to the AI picker, with the signals the rules would use. */

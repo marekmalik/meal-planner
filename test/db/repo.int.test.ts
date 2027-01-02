@@ -30,6 +30,7 @@ suite('Supabase repo (integration)', () => {
       ['plan_items', 'id', NIL_UUID],
       ['plans', 'id', NIL_UUID],
       ['product_prefs', 'query', ''],
+      ['bought_items', 'query', ''],
       ['heartbeat', 'source', ''],
       ['secrets_kv', 'name', ''],
       ['audit_log', 'id', '0'],
@@ -209,6 +210,33 @@ suite('Supabase repo (integration)', () => {
     const results = await Promise.all([repo.claimAction('n1'), repo.claimAction('n1')]);
     expect(results.filter((r) => r !== null)).toHaveLength(1);
     expect(await repo.claimAction('missing')).toBeNull();
+  });
+
+  it('accepts the pantry link and keeps what it offered', async () => {
+    const { plan } = await repo.claimPlan('2026-12-07');
+    await repo.createAction({ nonce: 'n-pantry', kind: 'pantry', planId: plan.id, target: 'all' });
+    await repo.finishAction('n-pantry', { offered: ['kmín'] });
+    expect(await repo.getAction('n-pantry')).toMatchObject({ kind: 'pantry', usedAt: null, result: { offered: ['kmín'] } });
+  });
+
+  it('buying an ingredient again resets its offers and keeps the verdict', async () => {
+    await repo.recordBought([]);
+    await repo.recordBought([
+      { query: 'kmín', productId: 1, productName: 'Kmín' },
+      { query: 'kmín', productId: 2, productName: 'Kmín celý' },
+      { query: 'med', productId: 3, productName: 'Med' },
+    ]);
+    const find = async (query: string) => (await repo.listBought()).find((b) => b.query === query);
+    expect(await find('kmín')).toMatchObject({ productId: 2, productName: 'Kmín celý', keeps: null, offers: 0, inPantryAt: null });
+
+    await repo.updateBought('kmín', { keeps: true, offers: 2, inPantryAt: '2026-12-07T10:00:00Z' });
+    await repo.updateBought('med', {});
+    expect(await find('kmín')).toMatchObject({ keeps: true, offers: 2 });
+    expect((await find('kmín'))!.inPantryAt).not.toBeNull();
+
+    await repo.recordBought([{ query: 'kmín', productId: 5, productName: 'Kmín mletý' }]);
+    expect(await find('kmín')).toMatchObject({ productId: 5, keeps: true, offers: 0, inPantryAt: null });
+    expect((await repo.listBought())[0]!.query).toBe('kmín');
   });
 
   it('putSecret is compare-and-swap', async () => {

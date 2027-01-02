@@ -41,6 +41,7 @@ form{margin:0}
 .muted{color:var(--muted)}
 .pantry li{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:59px}
 .pantry li>span{min-width:0}
+.offers{margin-top:24px}
 .added{font-weight:600}
 .actions{display:flex;flex-direction:column;gap:12px;margin:24px 0 0}
 .btn{display:block;width:100%;min-height:48px;padding:11px 16px;border:1px solid var(--action-bg);border-radius:8px;background:var(--action-bg);color:var(--action-text);font-family:inherit;font-size:16px;line-height:24px;font-weight:600;text-align:center;text-decoration:none;cursor:pointer}
@@ -141,17 +142,27 @@ export interface PantryButtons {
   added: string[];
 }
 
+/** One ingredient with its add button, or with the done label when `path` is null. */
+function pantryRow(name: string, opts: { path: string | null; buttonLabel: string; doneLabel: string }): string {
+  const right =
+    opts.path === null
+      ? `<span class="added">${escapeHtml(opts.doneLabel)}</span>`
+      : `<form method="post" action="${escapeHtml(opts.path)}">` +
+        `<button type="submit" class="btn small secondary" aria-label="${escapeHtml(opts.buttonLabel)}">Přidat</button></form>`;
+  return `<li><span>${escapeHtml(name)}</span>${right}</li>`;
+}
+
 function pantrySection(heading: string, items: string[], buttons: PantryButtons | null): string {
   if (items.length === 0) return '';
   if (!buttons) return section(heading, items.map((d) => escapeHtml(d)));
   const added = new Set(buttons.added.map((d) => d.toLowerCase()));
-  const lines = items.map((d) => {
-    const right = added.has(d.toLowerCase())
-      ? `<span class="added">Přidáno</span>`
-      : `<form method="post" action="${escapeHtml(buttons.path(d))}">` +
-        `<button type="submit" class="btn small secondary" aria-label="${escapeHtml(`Přidat ${d}`)}">Přidat</button></form>`;
-    return `<li><span>${escapeHtml(d)}</span>${right}</li>`;
-  });
+  const lines = items.map((d) =>
+    pantryRow(d, {
+      path: added.has(d.toLowerCase()) ? null : buttons.path(d),
+      buttonLabel: `Přidat ${d}`,
+      doneLabel: 'Přidáno',
+    }),
+  );
   return (
     `<h2>${escapeHtml(heading)} (${items.length})</h2>` +
     `<p class="muted">Kdyby něco došlo, přidejte to do košíku po jednom.</p>` +
@@ -227,6 +238,26 @@ export function pantryResultPage(opts: {
   body += actions(linkButton(opts.cartUrl, 'Otevřít košík'));
   body += pantrySection('Ze spíže', opts.pantryItems, opts.pantry);
   return page({ title, bodyHtml: body });
+}
+
+/** Bought ingredients offered for the pantry list; each form adds one, the button on top adds all that still wait. */
+export function pantryOfferPage(opts: {
+  items: { name: string; inPantry: boolean }[];
+  /** Where a button posts; null = all that still wait. */
+  path: (name: string | null) => string;
+}): Response {
+  const waiting = opts.items.filter((i) => !i.inPantry);
+  const lines = opts.items.map((i) =>
+    pantryRow(i.name, {
+      path: i.inPantry ? null : opts.path(i.name),
+      buttonLabel: `Přidat ${i.name} do spíže`,
+      doneLabel: 'Ve spíži',
+    }),
+  );
+  let body = `<p class="muted">Co přidáte do spíže, se znovu nekoupí.</p>`;
+  if (waiting.length >= 2) body += actions(postButton(opts.path(null), 'Přidat vše do spíže'));
+  body += `<ul class="rows pantry offers" role="list">${lines.join('')}</ul>`;
+  return page({ title: 'Co přidat do spíže?', bodyHtml: body });
 }
 
 export function rerollResultPage(opts: {

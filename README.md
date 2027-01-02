@@ -11,6 +11,7 @@ The emails and web pages are in Czech. This is a personal project, shared as it 
 - Buttons in the email are signed links that expire. They add the ingredients to the cart or pick another dish.
 - Claude connects to `/api/mcp`. Signing in goes through GitHub and only the accounts you list are let in.
 - Claude can also add and correct recipes. It never writes to the `main` branch of the recipe repository. It opens a pull request and the recipe is used once you merge it.
+- The app itself writes to `main` in one case. When you tap an ingredient on the pantry page opened from your email, it adds the ingredient to the end of `_spiz.md`. It cannot remove anything there or change another file this way.
 - Settings, past plans and encrypted tokens live in Supabase. Nothing personal is stored in this repository.
 
 ## Which AI does what
@@ -20,9 +21,10 @@ The emails and web pages are in Czech. This is a personal project, shared as it 
 | Weekly plan, or swapping a dish | The rules in the code prepare up to 8 valid options and Google Gemini picks the most varied one |
 | Cart button in the email | Google Gemini picks the products and amounts from the Rohlík search results |
 | Filling the cart in a chat with Claude | Claude picks the products, Gemini is not used |
+| Offering bought ingredients for the pantry list | Google Gemini decides once per ingredient whether most of the pack stays at home and keeps for months. You decide what is added |
 
 - Gemini is optional. Without `GEMINI_API_KEY`, or when Gemini fails, the rules choose alone.
-- Gemini receives recipe details, recently cooked dishes and your note for the AI. For the cart it receives the shopping list and the offered products, marked with what you bought before.
+- Gemini receives recipe details, recently cooked dishes and your note for the AI. For the cart it receives the shopping list and the offered products, marked with what you bought before. For the pantry offer it receives the names of ingredients and products you bought.
 - Claude connects as a custom connector and runs in your own Claude account. The server never calls Claude and needs no Claude key or subscription token.
 - The one exception is the optional local command `mp enrich`, which fills in missing recipe details. It calls the Claude API and needs an `ANTHROPIC_API_KEY` from the Claude Console.
 
@@ -135,7 +137,9 @@ Without Claude you can change the same settings from the command line, for examp
 
 Give Claude a link, a photo or a text and ask it to add the recipe. It rewrites the recipe in Czech in the required format, checks it and opens a pull request in the recipe repository. Merge it and the recipe can be planned.
 
-Keep what you always have at home in one list, `_spiz.md` in the recipe folder, with one ingredient per list item. A new recipe is marked by it, so those ingredients do not go to the cart. Edit the file, or tell Claude "add honey to the pantry". The app does not rewrite recipes that already exist. Without the list, each recipe marks its own staples.
+Keep what you always have at home in one list, `_spiz.md` in the recipe folder, with one ingredient per list item. A new recipe is marked by it, so those ingredients do not go to the cart. Edit the file, or tell Claude "add honey to the pantry". The app does not rewrite recipes that already exist, but the cart button skips everything that is on the list at that moment. Without the list, each recipe marks its own staples.
+
+A recipe often needs a spoon of something and the rest of the pack stays at home. The weekly email therefore offers such ingredients under "Nově doma", once a delivered Rohlík order contains them. Its button opens a page where you add them to `_spiz.md` one by one or all at once. What you do not add is offered in two emails at most, and again after you buy it next time. The offer needs `_spiz.md` with at least one ingredient, `GEMINI_API_KEY`, and a GitHub token that can write to the recipe repository.
 
 Claude can also change a recipe's status, or review all recipes and propose fixes. These come as pull requests too.
 

@@ -159,3 +159,24 @@ describe('createBranch', () => {
     ]);
   });
 });
+
+describe('appendToPantry', () => {
+  const current = { raw: '- sůl\n- pepř\n', sha: 'v1' };
+
+  it('refuses a list that lost something', async () => {
+    const calls = stubFetch(() => ({ status: 200, json: {} }));
+    for (const content of ['- sůl\n', '- pepř\n- sůl\n- med\n', '']) {
+      await expect(writer().appendToPantry('recepty', current, content)).rejects.toThrow('can only grow');
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('writes only the pantry list, and reports a conflict', async () => {
+    let status = 200;
+    const calls = stubFetch(() => ({ status, json: {} }));
+    expect(await writer().appendToPantry('recepty', current, '- sůl\n- pepř\n- med\n')).toBe(true);
+    status = 409;
+    expect(await writer().appendToPantry('recepty', current, '- sůl\n- pepř\n- med\n')).toBe(false);
+    expect(new Set(calls.map((c) => `${c.method} ${c.url}`))).toEqual(new Set(['PUT /contents/recepty/_spiz.md']));
+  });
+});

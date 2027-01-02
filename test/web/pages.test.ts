@@ -5,6 +5,7 @@ import {
   cartResultPage,
   confirmPage,
   errorPage,
+  pantryOfferPage,
   rerollResultPage,
   rohlikConnectPage,
   securityHeaders,
@@ -171,5 +172,62 @@ describe('other pages', () => {
     const html = await res.text();
     expect(html).toContain('role="alert"');
     expect(html).toContain('Klepněte na tlačítko');
+  });
+});
+
+describe('pantryOfferPage', () => {
+  const path = (name: string | null) => (name === null ? '/a/tok?all=1' : `/a/tok?add=${encodeURIComponent(name)}`);
+
+  it('offers each waiting item, all of them at once, and marks the one at home', async () => {
+    const res = pantryOfferPage({
+      items: [
+        { name: 'kmín', inPantry: false },
+        { name: 'sůl', inPantry: true },
+        { name: 'rýže', inPantry: false },
+      ],
+      path,
+    });
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('<h1>Co přidat do spíže?</h1>');
+    expect(html.match(/<form/g)).toHaveLength(3);
+    expect(html.match(/Ve spíži/g)).toHaveLength(1);
+    expect(html).toContain('Přidat vše do spíže');
+    expect(html).toContain('aria-label="Přidat kmín do spíže"');
+    expect([...html.matchAll(/<form method="post" action="([^"]*)"/g)].map((m) => m[1])).toEqual([
+      '/a/tok?all=1',
+      '/a/tok?add=km%C3%ADn',
+      '/a/tok?add=r%C3%BD%C5%BEe',
+    ]);
+    expect(html).not.toContain('<script');
+  });
+
+  it('leaves out the button for all when one item waits', async () => {
+    const html = await pantryOfferPage({
+      items: [
+        { name: 'kmín', inPantry: false },
+        { name: 'sůl', inPantry: true },
+      ],
+      path,
+    }).text();
+    expect(html.match(/<form/g)).toHaveLength(1);
+    expect(html).not.toContain('Přidat vše do spíže');
+  });
+
+  it('has no form when nothing waits', async () => {
+    const html = await pantryOfferPage({ items: [{ name: 'sůl', inPantry: true }], path }).text();
+    expect(html).toContain('Ve spíži');
+    expect(html).not.toContain('<form');
+  });
+
+  it('escapes the name in the text, the label and the path', async () => {
+    const html = await pantryOfferPage({
+      items: [{ name: '<script>"x', inPantry: false }],
+      path: (name) => `/a/tok?add=${name}`,
+    }).text();
+    expect(html).toContain('<span>&lt;script&gt;&quot;x</span>');
+    expect(html).toContain('aria-label="Přidat &lt;script&gt;&quot;x do spíže"');
+    expect(html).toContain('action="/a/tok?add=&lt;script&gt;&quot;x"');
+    expect(html).not.toContain('<script');
   });
 });
