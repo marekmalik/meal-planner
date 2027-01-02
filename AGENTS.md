@@ -69,6 +69,9 @@ Start a branch from `develop` and merge it into `develop` through a pull request
 green. Never open a pull request from `develop` to `main`, and never push to `main` except through
 `cut-release`. Commits and pull requests carry no AI attribution lines.
 
+The pre-commit hook refuses a commit on `main`. Run `lefthook install` once per clone to get it, together
+with the secret scan.
+
 ## Releases and changelog
 
 Units, paths, tag prefix, version locations and gates live in

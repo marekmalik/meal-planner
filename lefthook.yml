@@ -2,3 +2,6 @@ pre-commit:
   commands:
     gitleaks:
       run: gitleaks git --staged --no-banner --redact
+    work-branch:
+      # Stops a commit on main, which holds released versions only. Work is committed on develop.
+      run: 'f=.claude/ai-development/vendor/git-discipline/work_branch.py; if [ -f "$f" ]; then python3 "$f" pre-commit; fi'

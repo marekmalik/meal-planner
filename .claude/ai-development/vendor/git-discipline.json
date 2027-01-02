@@ -1,0 +1,20 @@
+{
+  "plugin": "git-discipline",
+  "version": "0.9.0",
+  "sets": [
+    {
+      "name": "work-branch",
+      "refresh": "setup-git-guardrails",
+      "digest": "sha256:4827a9242d6e6667eb578ccfe27371b1f8db63243e2f4e4ccd59b4773d418f5c",
+      "version": "0.9.0",
+      "files": [
+        {
+          "src": "scripts/work_branch.py",
+          "root": "vendor",
+          "dest": "work_branch.py",
+          "sha256": "ba105156ed21b465b2f58add1fecacf4277b99fa7b1d8a3a84d1097bf2871bfe"
+        }
+      ]
+    }
+  ]
+}
