@@ -7,6 +7,22 @@ directory by `cut-release app`; nothing is written here by hand.
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-02
+
+### Added
+
+- Keep one list of what you always have at home in `_spiz.md` in the recipe folder. New recipes are marked by it, and Claude can show and change it. Without the file nothing changes
+- Add what is left after cooking to the pantry list from the weekly email. It offers bought ingredients that keep for months, and a page adds them one by one or all at once
+
+### Changed
+
+- Skip everything that is on the pantry list when you tap a cart button, even if the recipe does not mark it yet
+- A whole piece named without a number in a new recipe, such as "citron", goes to its shopping list as one piece
+
+### Fixed
+
+- Buy an ingredient once when recipes name it in a different word order or form, for example "hovězí mleté maso" and "mleté hovězí maso" or "citron" and "citrony", and when a recipe gives no amount for it
+
 ## [0.3.0] - 2027-01-02
 
 ### Added
