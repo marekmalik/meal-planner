@@ -1,4 +1,4 @@
-import { buildCart, candidatesFor, mergeItems, rulesSuggestion, searchQueries, summarize } from '../rohlik/matching.js';
+import { buildCart, candidatesFor, ingredientKey, mergeItems, rulesSuggestion, searchQueries, summarize } from '../rohlik/matching.js';
 import {
   DEFAULT_CATEGORY,
   type ActionTarget, type CartLine, type CartResult, type NakupItem, type Plan, type RohlikCart, type RohlikClient, type RohlikProduct,
@@ -81,7 +81,7 @@ export async function pantryItems(deps: Deps, { target, ...ref }: { target: Acti
   const seen = new Set<string>();
   const out: string[] = [];
   for (const e of entries) {
-    const key = e.item.dotaz.toLowerCase();
+    const key = ingredientKey(e.item.dotaz);
     if (!e.item.spiz || seen.has(key)) continue;
     seen.add(key);
     out.push(e.item.dotaz);
