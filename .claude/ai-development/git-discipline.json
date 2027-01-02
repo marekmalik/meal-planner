@@ -1,0 +1,6 @@
+{
+  "hooks_path": "lefthook",
+  "scanner": "gitleaks",
+  "branch_check": "lefthook",
+  "applied": "2027-01-02"
+}
