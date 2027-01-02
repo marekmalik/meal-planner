@@ -1,5 +1,5 @@
 import {
-  DEFAULT_CATEGORY, DEFAULT_WEEKDAY_MAX_MINUTES, WEEKEND,
+  DEFAULT_CATEGORY, DEFAULT_WEEKDAY_MAX_MINUTES, WEEKEND, categoryAccepts,
   type Day, type HistoryEntry, type NovinkyMode, type Recipe, type RecipeTyp, type SlotKey,
 } from '../types.js';
 import { addDays, dateOfDay, dayOfKey, diffDays, sortKeys } from './week.js';
@@ -28,7 +28,7 @@ export interface RotationResult {
 
 export function eligible(r: Recipe, category: RecipeTyp = DEFAULT_CATEGORY): boolean {
   return (
-    r.typ === category &&
+    categoryAccepts(category, r.typ) &&
     (r.stav === 'overeno' || r.stav === 'novinka') &&
     // Only main dishes have to carry a protein and a sauce.
     (category !== DEFAULT_CATEGORY || (r.bilkovina !== null && r.omacka !== null))

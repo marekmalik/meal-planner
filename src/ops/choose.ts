@@ -1,7 +1,7 @@
 import { pickWeek, weekOptions, type RotationInput, type RotationResult } from '../core/rotation.js';
 import { addDays, dateOfDay, dayOfKey, sortKeys } from '../core/week.js';
 import {
-  DEFAULT_CATEGORY,
+  DEFAULT_CATEGORY, categoryAccepts,
   type HistoryEntry, type MealDish, type Recipe, type RecipeTyp, type Settings, type SlotKey,
 } from '../types.js';
 import { plannable } from './common.js';
@@ -42,7 +42,7 @@ export function categoryInput(
     ...rest,
     category,
     candidates: [...bySlug.values()].filter((r) => plannable(r, settings, category)),
-    history: rest.history.filter((h) => (h.category ?? DEFAULT_CATEGORY) === category || bySlug.get(h.recipeSlug)?.typ === category),
+    history: rest.history.filter((h) => categoryAccepts(category, h.category ?? DEFAULT_CATEGORY) || categoryAccepts(category, bySlug.get(h.recipeSlug)?.typ ?? null)),
     cooldownDays: settings.cooldownDays,
     novinky: settings.novinky,
     novinkyDays: settings.novinkyDays,

@@ -1,4 +1,4 @@
-import { parseRecipe } from './parse.js';
+import { isRecipeFile, parseRecipe } from './parse.js';
 import { CATEGORY_DIR } from '../types.js';
 import type { Recipe, RecipeSource } from '../types.js';
 
@@ -56,8 +56,9 @@ export class GitHubRecipeSource implements RecipeSource {
 
   /** `<dir>/<name>.md` (root files, so lint can flag them) or `<dir>/<category-dir>/<name>.md`. */
   private isRecipePath(path: string): boolean {
-    if (!path.startsWith(`${this.dir}/`) || !path.endsWith('.md')) return false;
+    if (!path.startsWith(`${this.dir}/`)) return false;
     const rest = path.slice(this.dir.length + 1).split('/');
+    if (!isRecipeFile(rest.at(-1)!)) return false;
     if (rest.length === 1) return true;
     return rest.length === 2 && CATEGORY_DIRS.has(rest[0]!);
   }

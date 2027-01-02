@@ -6,13 +6,20 @@ import { categoryFromPath, ingredientsHash, ingredientsSection, parseRecipe, spl
 const FIXTURES = join(import.meta.dirname, '../fixtures/recepty');
 const fixture = (rel: string) => readFileSync(join(FIXTURES, rel), 'utf8');
 
-const FOLDER_ERROR = 'recipe must be inside a category folder (hlavni-jidla, polevky, snidane-a-svaciny, salaty, napoje)';
+const FOLDER_ERROR = 'recipe must be inside a category folder (hlavni-jidla, polevky, salaty, napoje, snidane, svaciny-a-chutovky, prilohy, sladka-jidla-a-dezerty, peceni, vanoce-a-svatky, zavarovani-a-dochucovadla)';
 
 describe('categoryFromPath', () => {
   it('maps the folder directly above the file to its category', () => {
     expect(categoryFromPath('recepty/hlavni-jidla/kure.md')).toBe('hlavni-jidlo');
     expect(categoryFromPath('recepty/snidane-a-svaciny/palacinky.md')).toBe('snidane-a-svacina');
     expect(categoryFromPath('recepty/napoje/caj.md')).toBe('napoj');
+    expect(categoryFromPath('recepty/snidane/vafle.md')).toBe('snidane');
+    expect(categoryFromPath('recepty/svaciny-a-chutovky/hummus.md')).toBe('svacina');
+    expect(categoryFromPath('recepty/prilohy/naan.md')).toBe('priloha');
+    expect(categoryFromPath('recepty/sladka-jidla-a-dezerty/palacinky.md')).toBe('dezert');
+    expect(categoryFromPath('recepty/peceni/muffiny.md')).toBe('peceni');
+    expect(categoryFromPath('recepty/vanoce-a-svatky/vanocka.md')).toBe('svatky');
+    expect(categoryFromPath('recepty/zavarovani-a-dochucovadla/pesto.md')).toBe('zavarenina');
     expect(categoryFromPath('polevky/vyvar.md')).toBe('polevka');
     expect(categoryFromPath('zaklady/vyvar.md')).toBeNull();
   });

@@ -10,6 +10,13 @@ const CATEGORY_EN: Record<RecipeTyp, string> = {
   'snidane-a-svacina': 'breakfasts and snacks',
   salat: 'salads',
   napoj: 'drinks',
+  snidane: 'breakfasts',
+  svacina: 'snacks, spreads and appetizers',
+  priloha: 'side dishes',
+  dezert: 'sweet dishes and desserts',
+  peceni: 'sweet and savory baking',
+  svatky: 'Christmas and Easter dishes',
+  zavarenina: 'preserves, sauces and seasonings',
 };
 
 function systemPrompt(request: MealChoiceRequest): string {

@@ -1,5 +1,5 @@
 import { lintRecipe } from '../recipes/lint.js';
-import type { Recipe, RecipeIssue } from '../types.js';
+import { categoryAccepts, type Recipe, type RecipeIssue } from '../types.js';
 import type { Deps, RecipeFilter, RecipeSummary } from './types.js';
 
 function fold(s: string): string {
@@ -7,7 +7,7 @@ function fold(s: string): string {
 }
 
 function matches(r: Recipe, f: RecipeFilter): boolean {
-  if (f.typ !== undefined && r.typ !== f.typ) return false;
+  if (f.typ !== undefined && !categoryAccepts(f.typ, r.typ)) return false;
   if (f.stav !== undefined && r.stav !== f.stav) return false;
   if (f.bilkovina !== undefined && r.bilkovina !== f.bilkovina) return false;
   if (f.omacka !== undefined && r.omacka !== f.omacka) return false;

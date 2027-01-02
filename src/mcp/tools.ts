@@ -14,7 +14,8 @@ import {
   OpError, type Actor, type CartCandidateItem, type CookedCorrection, type Deps, type ScheduleView, type SchedulePatch, type WeekPlanView,
 } from '../ops/types.js';
 import {
-  BILKOVINA, CATEGORY_DIR, DAYS, DEFAULT_ALLOWED_BILKOVINA, DEFAULT_CATEGORY, DEFAULT_WEEKDAY_MAX_MINUTES, NOVINKY_MODES, OMACKA,
+  BILKOVINA, CATEGORY_DIR, DAYS, DEFAULT_ALLOWED_BILKOVINA, DEFAULT_CATEGORY, DEFAULT_WEEKDAY_MAX_MINUTES, LEGACY_BREAKFAST, NEW_RECIPE_TYP,
+  NOVINKY_MODES, OMACKA,
   RECIPE_STAV, RECIPE_TYP, WEEKEND,
   type ActionTarget, type Day, type PickCandidate, type RecipeTyp, type RohlikCartItem, type SlotKey,
 } from '../types.js';
@@ -22,7 +23,9 @@ import {
 const READ: ToolAnnotations = { readOnlyHint: true };
 const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
 
-const CATEGORY_HELP = RECIPE_TYP.map((t) => `${t} (folder ${CATEGORY_DIR[t]})`).join(', ');
+const categoryHelp = (types: readonly RecipeTyp[]) => types.map((t) => `${t} (folder ${CATEGORY_DIR[t]})`).join(', ');
+const NEW_CATEGORY_HELP = categoryHelp(NEW_RECIPE_TYP);
+const CATEGORY_HELP = `${NEW_CATEGORY_HELP}; the older ${LEGACY_BREAKFAST} means snidane and svacina together`;
 
 const DAY_HELP = 'Day of the week: English (thu, thursday) or Czech names (čtvrtek, čt, sobota) are accepted.';
 const MEAL_HELP = 'When a day has more meals, add the number of the meal, e.g. sat-2 for the second meal on Saturday.';
@@ -211,7 +214,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
     {
       title: 'List recipes',
       description:
-        'Browse the whole household recipe collection, every category (main dishes, soups, breakfasts and snacks, salads, drinks, basics), not only dishes in the meal plan. Optional filters: category (folder), status, main protein, sauce type, maximum total time, and free text matched against title and ingredients.',
+        'Browse the whole household recipe collection, every category (main dishes, soups, breakfasts, snacks, side dishes, salads, desserts, baking, holiday dishes, drinks, preserves and sauces), not only dishes in the meal plan. Optional filters: category (folder), status, main protein, sauce type, maximum total time, and free text matched against title and ingredients.',
       inputSchema: z.object({
         typ: z.enum(RECIPE_TYP).optional().describe(`Category, defined by the recipe's folder: ${CATEGORY_HELP}.`),
         stav: z.enum(RECIPE_STAV).optional().describe('Status: overeno (proven), novinka (new), archiv (archived).'),
@@ -344,10 +347,10 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
           .max(50)
           .optional(),
         category: z
-          .array(z.object({ slug: z.string().min(1), category: z.enum(RECIPE_TYP) }))
+          .array(z.object({ slug: z.string().min(1), category: z.enum(NEW_RECIPE_TYP) }))
           .max(50)
           .optional()
-          .describe(`Move recipes into the folder of a category you decide from the dish (needed for files outside a category folder, e.g. added in Obsidian to the recipes root); combine with frontmatter to fill that category's fields: ${CATEGORY_HELP}.`),
+          .describe(`Move recipes into the folder of a category you decide from the dish (needed for files outside a category folder, e.g. added in Obsidian to the recipes root); combine with frontmatter to fill that category's fields: ${NEW_CATEGORY_HELP}.`),
       }),
       annotations: WRITE,
     },
@@ -765,7 +768,7 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
     {
       title: 'Propose a new recipe',
       description:
-        `Add a new recipe as a pull request for review. Call get_recipe_style first. The category decides the folder the file goes into: ${CATEGORY_HELP}. The markdown must be a complete file: YAML frontmatter per the template for that category (stav comes from the stav argument; only that category's frontmatter fields are allowed, no typ key — see get_recipe_style) plus a body that follows the recipe style exactly (always in Czech, even when the source is English or Slovak, with metric units; sections Ingredience / Příprava před vařením / Postup, every ingredient inlined in bold in Postup). Returns lint issues when the recipe is invalid; on success the pull request URL.`,
+        `Add a new recipe as a pull request for review. Call get_recipe_style first. The category decides the folder the file goes into: ${NEW_CATEGORY_HELP}. The markdown must be a complete file: YAML frontmatter per the template for that category (stav comes from the stav argument; only that category's frontmatter fields are allowed, no typ key — see get_recipe_style) plus a body that follows the recipe style exactly (always in Czech, even when the source is English or Slovak, with metric units; sections Ingredience / Příprava před vařením / Postup, every ingredient inlined in bold in Postup). Returns lint issues when the recipe is invalid; on success the pull request URL.`,
       inputSchema: z.object({
         slug: z
           .string()
@@ -773,8 +776,8 @@ export function registerTools(server: McpServer, getDeps: () => Deps): void {
           .describe('File name without .md, kebab-case ASCII, e.g. kremove-kure.'),
         markdown: z.string().min(1).describe('The complete recipe file (frontmatter + body).'),
         category: z
-          .enum(RECIPE_TYP)
-          .describe(`Recipe category; decide it yourself from what the dish is (a soup is polevka, pancakes are snidane-a-svacina, a smoothie is napoj, a stock is polevka), do not ask unless it is genuinely ambiguous: ${CATEGORY_HELP}.`),
+          .enum(NEW_RECIPE_TYP)
+          .describe(`Recipe category; decide it yourself from what the dish is, by the questions in get_recipe_style (a soup or a stock is polevka, pancakes are dezert, waffles are snidane, hummus is svacina, naan is priloha, muffins are peceni, a smoothie is napoj), do not ask unless it is genuinely ambiguous: ${NEW_CATEGORY_HELP}.`),
         stav: z
           .enum(['novinka', 'overeno'])
           .describe('Ask the user before calling: have they already cooked this dish and like it (overeno), or is it new to try (novinka)? Never assume.'),

@@ -16,6 +16,7 @@ const TREE = [
   { type: 'blob', path: 'recepty/hlavni-jidla/b.md' },
   { type: 'blob', path: 'recepty/hlavni-jidla/a.md' },
   { type: 'blob', path: 'recepty/hlavni-jidla/notes.txt' },
+  { type: 'blob', path: 'recepty/hlavni-jidla/_index.md' },
   { type: 'blob', path: 'recepty/hlavni-jidla/deep/c.md' },
   { type: 'blob', path: 'recepty/napoje/caj.md' },
   { type: 'blob', path: 'recepty/_img/x.md' },
@@ -115,6 +116,19 @@ describe('LocalRecipeSource', () => {
     expect(palacinky?.typ).toBe('snidane-a-svacina');
     expect(palacinky?.path).toBe('recepty/snidane-a-svaciny/palacinky.md');
     expect(await src.get('does-not-exist')).toBeNull();
+  });
+
+  it('reads the new category folders and leaves out their descriptions', async () => {
+    const tmp = await mkdtemp(join(tmpdir(), 'recepty-'));
+    try {
+      await mkdir(join(tmp, 'peceni'));
+      await writeFile(join(tmp, 'peceni', '_index.md'), '# Pečení\n');
+      await writeFile(join(tmp, 'peceni', 'muffiny.md'), '# Muffiny\n');
+      const recipes = await new LocalRecipeSource(tmp).list();
+      expect(recipes.map((r) => [r.slug, r.typ])).toEqual([['muffiny', 'peceni']]);
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
   });
 
   it('lists root files first, so lint can flag them', async () => {

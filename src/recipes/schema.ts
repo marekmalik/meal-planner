@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BILKOVINA, CATEGORY_FIELDS, DEFAULT_CATEGORY, OMACKA, PRIPRAVA, RECIPE_STAV } from '../types.js';
+import { BILKOVINA, CATEGORY_FIELDS, DEFAULT_CATEGORY, OMACKA, PRIPRAVA, RECIPE_STAV, categoryAccepts } from '../types.js';
 import type { Recipe, RecipeTyp } from '../types.js';
 
 const FIELD_VALIDATORS: Record<string, (required: boolean) => z.ZodType> = {
@@ -51,7 +51,7 @@ export const REQUIRED_SECTIONS = ['### Ingredience', '### Příprava před vaře
 
 /** Complete enough to be planned as a meal of the category; only main dishes need more than a status. */
 export function rotationReady(r: Recipe, category: RecipeTyp = DEFAULT_CATEGORY): boolean {
-  if (r.typ !== category || (r.stav !== 'overeno' && r.stav !== 'novinka')) return false;
+  if (!categoryAccepts(category, r.typ) || (r.stav !== 'overeno' && r.stav !== 'novinka')) return false;
   if (category !== DEFAULT_CATEGORY) return true;
   return (
     r.bilkovina !== null &&

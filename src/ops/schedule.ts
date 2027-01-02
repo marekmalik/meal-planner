@@ -2,8 +2,8 @@ import {
   addDays, DAY_CS, dateOfDay, formatDateCs, joinCs, pragueToUtc, sendDateFor, sendsWeekAhead, sortDays, weekStartOf,
 } from '../core/week.js';
 import {
-  BILKOVINA, CATEGORY_CS, DAYS, DEFAULT_CATEGORY, DEFAULT_WEEKDAY_MAX_MINUTES, MAX_MEALS_PER_DAY, MAX_MEALS_PER_WEEK,
-  NOVINKY_MODES, RECIPE_TYP, WEEKEND,
+  BILKOVINA, CATEGORY_CS, DAYS, DEFAULT_CATEGORY, DEFAULT_WEEKDAY_MAX_MINUTES, LEGACY_BREAKFAST, MAX_MEALS_PER_DAY,
+  MAX_MEALS_PER_WEEK, NOVINKY_MODES, RECIPE_TYP, WEEKEND, categoryAccepts,
   type Day, type NovinkyMode, type PlannedMeal, type RecipeTyp, type Settings,
 } from '../types.js';
 import { audited } from './audit.js';
@@ -15,7 +15,9 @@ const NEXT_SEND_WEEKS = 10;
 const NOVINKY_CS: Record<NovinkyMode, string> = { none: 'žádné', sometimes: 'občas', often: 'častěji' };
 
 /** Order of the categories within a day. */
-const DAY_ORDER: readonly RecipeTyp[] = ['snidane-a-svacina', 'polevka', 'hlavni-jidlo', 'salat', 'napoj'];
+const DAY_ORDER: readonly RecipeTyp[] = [
+  'snidane-a-svacina', 'snidane', 'svacina', 'polevka', 'hlavni-jidlo', 'svatky', 'priloha', 'salat', 'dezert', 'peceni', 'napoj', 'zavarenina',
+];
 const MAX_NOTE_LENGTH = 500;
 
 export function formatTime(hour: number, minute: number): string {
@@ -135,6 +137,13 @@ export async function setSchedule(
       }
       if (DAYS.some((day) => meals.filter((m) => m.day === day).length > MAX_MEALS_PER_DAY)) {
         invalid(`At most ${MAX_MEALS_PER_DAY} meals a day`);
+      }
+      // Both would pick from the same recipes, so a week could get one dish twice.
+      if (
+        meals.some((m) => m.category === LEGACY_BREAKFAST) &&
+        meals.some((m) => m.category !== LEGACY_BREAKFAST && categoryAccepts(LEGACY_BREAKFAST, m.category))
+      ) {
+        invalid(`Plan either ${LEGACY_BREAKFAST}, or snidane and svacina, not both`);
       }
     }
     if (patch.novinkyDays !== undefined && !uniqueDays(patch.novinkyDays)) invalid('novinkyDays must be 1–7 unique valid days');

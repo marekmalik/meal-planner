@@ -1,10 +1,18 @@
 import { createHash } from 'node:crypto';
 import { parse as parseYaml } from 'yaml';
 import { parseNakup } from './nakup.js';
-import { BILKOVINA, CATEGORY_DIR, OMACKA, PRIPRAVA, RECIPE_STAV, RECIPE_TYP } from '../types.js';
+import { BILKOVINA, CATEGORY_DIR, NEW_RECIPE_TYP, OMACKA, PRIPRAVA, RECIPE_STAV, RECIPE_TYP } from '../types.js';
 import type { NakupItem, Recipe, RecipeIssue, RecipeTyp } from '../types.js';
 
 export const TITLE_RE = /^#\s+(.+?)\s*$/;
+
+/** Description of a category kept in its folder; it is not a recipe. */
+const CATEGORY_NOTE = '_index.md';
+
+/** Whether a file name belongs to a recipe. */
+export function isRecipeFile(name: string): boolean {
+  return name.endsWith('.md') && name !== CATEGORY_NOTE;
+}
 
 /** Category from the folder directly above the file, or null when it is not a known category folder. */
 export function categoryFromPath(path: string): RecipeTyp | null {
@@ -132,7 +140,7 @@ export function parseRecipe(path: string, raw: string): { recipe: Recipe; issues
 
   const typ = categoryFromPath(path);
   if (typ === null) {
-    error(`recipe must be inside a category folder (${RECIPE_TYP.map((t) => CATEGORY_DIR[t]).join(', ')})`);
+    error(`recipe must be inside a category folder (${NEW_RECIPE_TYP.map((t) => CATEGORY_DIR[t]).join(', ')})`);
   }
   if (Object.hasOwn(data, 'typ')) error('typ is defined by the folder; remove it from the frontmatter');
   const stav = enumField('stav', RECIPE_STAV);
