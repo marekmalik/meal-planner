@@ -4,6 +4,7 @@ import {
   buildCart,
   candidatesFor,
   chooseQuantity,
+  ingredientKey,
   mergeItems,
   isCandidate,
   nameMatchesQuery,
@@ -181,6 +182,22 @@ describe('chooseQuantity', () => {
   });
 });
 
+describe('ingredientKey', () => {
+  it.each([
+    ['citron', 'citrony'], ['banán', 'banány'], ['rajče', 'rajčata'], ['mrkev', 'mrkve'], ['okurka', 'okurek'],
+    ['česnek', 'česneku'], ['červená paprika', 'papriky červené'], ['Batát', 'bataty'],
+  ])('takes %s and %s as one ingredient', (a, b) => {
+    expect(ingredientKey(a)).toBe(ingredientKey(b));
+  });
+
+  it.each([
+    ['máslo', 'maso'], ['rajče', 'rajčatový protlak'], ['citron', 'citronová šťáva'], ['kuře', 'kuřecí prsa'], ['kari', 'karé'],
+    ['rýže', 'ryba'], ['bílek', 'bílý jogurt'], ['mouka', 'moučka'], ['sladká paprika', 'paprika'],
+  ])('keeps %s and %s apart', (a, b) => {
+    expect(ingredientKey(a)).not.toBe(ingredientKey(b));
+  });
+});
+
 describe('mergeItems', () => {
   it('merges same query and unit, keeps different units separate', () => {
     const out = mergeItems([
@@ -206,6 +223,29 @@ describe('mergeItems', () => {
       ['hovězí mleté maso', 750, 'g', 'a+b'],
       ['mleté hovězí maso', 1, 'ks', 'c'],
     ]);
+  });
+
+  it('adds an ingredient without an amount to the same one, whichever comes first', () => {
+    const plain = { item: item({ dotaz: 'rajčatový protlak' }), recipeSlug: 'a' };
+    const amount = { item: item({ dotaz: 'rajčatový protlak', mnozstvi: 1, jednotka: 'ks' }), recipeSlug: 'b' };
+    const grams = { item: item({ dotaz: 'rajčatový protlak', mnozstvi: 70, jednotka: 'g' }), recipeSlug: 'c' };
+    const view = (entries: Parameters<typeof mergeItems>[0]) =>
+      mergeItems(entries).map((e) => [e.item.mnozstvi, e.item.jednotka, e.recipeSlug]);
+    expect(view([plain, { ...plain, recipeSlug: 'b' }])).toEqual([[null, null, 'a+b']]);
+    expect(view([plain, amount, amount])).toEqual([[2, 'ks', 'a+b+b']]);
+    expect(view([amount, plain])).toEqual([[1, 'ks', 'b+a']]);
+    expect(view([plain, amount, grams])).toEqual([[1, 'ks', 'a+b'], [70, 'g', 'c']]);
+    expect(plain.item.jednotka).toBeNull();
+  });
+
+  it('still buys what one recipe needs when another one has it in the pantry', () => {
+    const pantry = { item: item({ dotaz: 'rýže', spiz: true }), recipeSlug: 'a' };
+    const bought = { item: item({ dotaz: 'rýže', mnozstvi: 300, jednotka: 'g' }), recipeSlug: 'b' };
+    const plain = { item: item({ dotaz: 'rýže' }), recipeSlug: 'c' };
+    for (const entries of [[pantry, bought, plain], [plain, bought, pantry], [bought, pantry, plain]]) {
+      const toBuy = mergeItems(entries).filter((e) => !e.item.spiz);
+      expect(toBuy.map((e) => [e.item.mnozstvi, e.item.jednotka])).toEqual([[300, 'g']]);
+    }
   });
 
   it('keeps names that differ in a word separate', () => {
