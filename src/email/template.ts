@@ -97,6 +97,14 @@ function cartAllLabel(input: WeeklyEmailInput): string {
   return `${both ? 'Obojí' : 'Vše'} do košíku Rohlík`;
 }
 
+/** Why to shop with the shared button; '' when fewer than two recipes have a shopping list. */
+function cartAllHint(input: WeeklyEmailInput): string {
+  const lists = input.days.filter((d) => d.cartUrl !== '').length;
+  if (lists < 2) return '';
+  const recipes = input.days.length === 2 ? 'oba recepty' : 'všechny recepty';
+  return `Pro ${recipes} použijte toto tlačítko. Společné suroviny se tak nekoupí dvakrát.`;
+}
+
 function footer(input: WeeklyEmailInput): string {
   const until = input.expiresLabel ? `neděle ${input.expiresLabel}` : 'neděle';
   return `Tlačítka platí do ${until}. Chcete něco změnit? Napište Claudovi.`;
@@ -206,7 +214,11 @@ function renderHeaderHtml(input: WeeklyEmailInput): string {
   if (input.isUpdate) {
     html += `<div class="band t" style="margin:16px 0 0;padding:12px 16px;border-radius:8px;background:${LIGHT.band};color:${LIGHT.text};">Jedno jídlo bylo vyměněno. Ostatní zůstává.</div>`;
   }
-  if (input.cartAllUrl !== '') html += buttonRow([button(input.cartAllUrl, cartAllLabel(input), 'primary')], 16);
+  if (input.cartAllUrl !== '') {
+    html += buttonRow([button(input.cartAllUrl, cartAllLabel(input), 'primary')], 16);
+    const hint = cartAllHint(input);
+    if (hint !== '') html += `<p class="m" style="margin:8px 0 0;font-size:14px;line-height:20px;color:${LIGHT.muted};">${hint}</p>`;
+  }
   return row('p top t', `padding:24px 16px 32px;color:${LIGHT.text};`, html);
 }
 
@@ -247,6 +259,8 @@ function renderText(input: WeeklyEmailInput): string {
   if (input.cartAllUrl !== '') {
     lines.push('');
     lines.push(`${cartAllLabel(input)}: ${input.cartAllUrl}`);
+    const hint = cartAllHint(input);
+    if (hint !== '') lines.push(hint);
   }
   for (const d of input.days) {
     const r = d.recipe;

@@ -106,6 +106,19 @@ describe('renderWeeklyEmail', () => {
     expect(three.html + three.text).not.toContain('Obojí');
   });
 
+  it('explains the "all" button only when at least two recipes have a shopping list', () => {
+    const why = 'použijte toto tlačítko. Společné suroviny se tak nekoupí dvakrát.';
+    const input = sampleEmailInput();
+    const two = renderWeeklyEmail(input);
+    expect(two.html).toContain(`Pro oba recepty ${why}`);
+    expect(two.text).toContain(`${input.cartAllUrl}\nPro oba recepty ${why}\n`);
+    const three = renderWeeklyEmail({ ...input, days: [...input.days, { ...input.days[1]!, day: 'sun' }] });
+    expect(three.html).toContain(`Pro všechny recepty ${why}`);
+    input.days[0]!.cartUrl = '';
+    const one = renderWeeklyEmail(input);
+    expect(one.html + one.text).not.toContain(why);
+  });
+
   it('shortens the subject for more than three meals', () => {
     const input = sampleEmailInput();
     input.days = [...input.days, ...input.days];
