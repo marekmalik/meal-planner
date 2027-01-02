@@ -76,7 +76,7 @@ describe('api/a', () => {
     expect(first.status).toBe(200);
     const html = await first.text();
     expect(html).toContain('Přidáno do košíku');
-    expect(html).toContain('✓ přidáno');
+    expect(html).toContain('>Přidáno<');
     expect(env.rohlik.added).toHaveLength(2);
     expect(env.rohlik.added[1]).toHaveLength(1);
     expect(env.repo.audits.at(-1)).toMatchObject({ tool: 'add_pantry_item', ok: true });
@@ -87,7 +87,7 @@ describe('api/a', () => {
 
     const revisit = await (await GET(new Request(url(token)))).text();
     expect(revisit).toContain('Tyhle suroviny už jsou v košíku.');
-    expect(revisit).toContain('✓ přidáno');
+    expect(revisit).toContain('>Přidáno<');
   });
 
   it('rejects a pantry query that is not in the recipe', async () => {

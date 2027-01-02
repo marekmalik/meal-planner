@@ -56,7 +56,7 @@ describe('api/rohlik', () => {
     const state = new URL(start.headers.get('location')!).searchParams.get('state');
     const res = await post({ t, url: `http://localhost:53682/callback?code=c1&state=${state}` });
     expect(res.status).toBe(400);
-    expect(await res.text()).toContain('První připojení udělej přes Claude');
+    expect(await res.text()).toContain('První připojení udělejte přes Claude');
     expect(JSON.parse(env.repo.secrets.get(SECRET_NAME)!.value).clientId).toBe('c');
   });
 
