@@ -1,3 +1,4 @@
+import { DARK, FONT, LIGHT, type Palette } from '../design/tokens.js';
 import type { Day, Recipe } from '../types.js';
 
 export interface EmailDay {
@@ -36,7 +37,17 @@ export function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
-const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+const NBSP = '\u00a0';
+
+/** Keeps the day number and the month on one line. */
+function nbsp(s: string): string {
+  return s.replace(/(\d\.) /g, '$1\u00a0');
+}
+
+function plural(n: number, one: string, few: string, many: string): string {
+  if (n === 1) return one;
+  return n >= 2 && n <= 4 ? few : many;
+}
 
 function shortDay(dayLabel: string): string {
   return dayLabel.slice(0, 2).toLowerCase();
@@ -49,17 +60,28 @@ function metaParts(recipe: Recipe): string[] {
   return parts;
 }
 
+const LAYOUT_TABLE = 'role="presentation" cellpadding="0" cellspacing="0" border="0"';
+
 function pantryItems(recipe: Recipe): string[] {
   return recipe.nakup.filter((n) => n.spiz).map((n) => n.dotaz);
 }
 
-function button(href: string, label: string, style: { bg: string; color: string; border?: string }): string {
-  const border = style.border ? `border:1px solid ${style.border};` : `border:1px solid ${style.bg};`;
+function button(href: string, label: string, kind: 'primary' | 'secondary'): string {
+  const primary = kind === 'primary';
+  const bg = primary ? LIGHT.actionBg : LIGHT.bg;
+  const border = primary ? LIGHT.actionBg : LIGHT.control;
+  const color = primary ? LIGHT.actionText : LIGHT.text;
+  // The side padding stays small so that two buttons fit a phone whose client ignores the style elements.
   return (
-    `<a href="${escapeHtml(href)}" style="display:inline-block;background:${style.bg};color:${style.color};${border}` +
-    `border-radius:50px;padding:12px 22px;font-size:15px;font-weight:600;text-decoration:none;margin:4px 8px 4px 0;">` +
-    `${escapeHtml(label)}</a>`
+    `<td class="b ${primary ? 'b1' : 'b2'}" align="center" bgcolor="${bg}" style="background:${bg};border:1px solid ${border};border-radius:8px;mso-padding-alt:12px 32px;">` +
+    `<a href="${escapeHtml(href)}" class="${primary ? 'b1t' : 't'}" style="display:block;padding:11px 15px;color:${color};font-size:16px;line-height:24px;font-weight:600;text-decoration:none;">` +
+    `${escapeHtml(label)}</a></td>`
   );
+}
+
+function buttonRow(buttons: string[], marginTop: number): string {
+  const gap = '<td class="sp" width="12" style="width:12px;font-size:0;line-height:0;">&nbsp;</td>';
+  return `<table class="bt" ${LAYOUT_TABLE} style="margin-top:${marginTop}px;"><tr>${buttons.join(gap)}</tr></table>`;
 }
 
 function dateLine(d: EmailDay): string {
@@ -75,42 +97,70 @@ function cartAllLabel(input: WeeklyEmailInput): string {
   return `${both ? 'Obojí' : 'Vše'} do košíku Rohlík`;
 }
 
+/** Why to shop with the shared button; '' when fewer than two recipes have a shopping list. */
+function cartAllHint(input: WeeklyEmailInput): string {
+  const lists = input.days.filter((d) => d.cartUrl !== '').length;
+  if (lists < 2) return '';
+  const recipes = input.days.length === 2 ? 'oba recepty' : 'všechny recepty';
+  return `Pro ${recipes} použijte toto tlačítko. Společné suroviny se tak nekoupí dvakrát.`;
+}
+
 function footer(input: WeeklyEmailInput): string {
   const until = input.expiresLabel ? `neděle ${input.expiresLabel}` : 'neděle';
   return `Tlačítka platí do ${until}. Chcete něco změnit? Napište Claudovi.`;
 }
 
+function statusLine(recipe: Recipe): string {
+  const novinka = recipe.stav === 'novinka';
+  const status = `<strong class="${novinka ? 'n' : 't'}" style="font-weight:600;color:${novinka ? LIGHT.novinka : LIGHT.text};">${novinka ? 'Novinka' : 'Ověřeno'}</strong>`;
+  let meta = '';
+  if (recipe.porce != null) meta += `, ${recipe.porce}${NBSP}${plural(recipe.porce, 'porce', 'porce', 'porcí')}`;
+  if (recipe.casMin != null) meta += `, ${recipe.casMin}${NBSP}${plural(recipe.casMin, 'minuta', 'minuty', 'minut')}`;
+  return status + escapeHtml(meta);
+}
+
+function bandLabel(d: EmailDay): string {
+  return `${d.dayLabel} ${nbsp(d.dateLabel)}${d.mealLabel ? `, ${d.mealLabel}` : ''}${d.changed ? ', vyměněno' : ''}`;
+}
+
+/** One block of the email. The light colors are inline, so the email stays readable without the style elements. */
+function row(classes: string, style: string, content: string): string {
+  return `<tr><td class="${classes}" style="${style}font-family:${FONT};font-size:16px;line-height:24px;">${content}</td></tr>`;
+}
+
+function ingredientTable(ingredients: string[]): string {
+  // Gmail clips long messages and these rows are most of the size, so nothing more goes on a row.
+  const rows = ingredients.map((ing, i) => {
+    const attrs =
+      i < ingredients.length - 1 ? `class="l" style="padding:8px 0;border-bottom:1px solid ${LIGHT.line}"` : 'style="padding:8px 0"';
+    return `<tr role="listitem"><td ${attrs}>${escapeHtml(ing)}</td></tr>`;
+  });
+  return `<table role="list" width="100%" cellpadding="0" cellspacing="0" border="0"><tbody role="presentation">${rows.join('')}</tbody></table>`;
+}
+
 function renderDayHtml(d: EmailDay): string {
   const r = d.recipe;
-  const eyebrow = `${d.dayLabel} · ${dateLine(d)}`;
-  const isNovinka = r.stav === 'novinka';
-  const badge = isNovinka
-    ? { bg: '#fff4d6', color: '#8a5a00', text: '✨ Novinka' }
-    : { bg: '#e6f4ea', color: '#1e6e3d', text: '✓ Ověřeno' };
-  const meta = metaParts(r);
   const pantry = pantryItems(r);
 
   let html = '';
-  html += `<p style="margin:0 0 4px;font-size:12px;color:#888888;text-transform:uppercase;letter-spacing:0.06em;">${escapeHtml(eyebrow)}</p>`;
-  html += `<h2 style="margin:0 0 8px;font-size:22px;line-height:1.3;"><a href="${escapeHtml(d.recipeUrl)}" style="color:#1a1a1a;text-decoration:none;">${escapeHtml(r.title)}</a></h2>`;
-  html += `<p style="margin:0 0 8px;"><span style="display:inline-block;background:${badge.bg};color:${badge.color};border-radius:50px;padding:3px 10px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;">${badge.text}</span></p>`;
-  if (meta.length > 0) {
-    html += `<p style="margin:0 0 12px;font-size:14px;color:#555555;">${escapeHtml(meta.join(' · '))}</p>`;
-  }
+  html += `<h3 style="margin:0 0 4px;font-size:22px;line-height:28px;font-weight:700;"><a href="${escapeHtml(d.recipeUrl)}" class="t" style="color:${LIGHT.text};text-decoration:underline;">${escapeHtml(r.title)}</a></h3>`;
+  html += `<p class="m" style="margin:0;color:${LIGHT.muted};">${statusLine(r)}</p>`;
   if (showIngredients(d)) {
-    html += `<h3 style="margin:16px 0 6px;font-size:16px;">Ingredience</h3>`;
-    html += `<ul style="margin:0 0 12px;padding-left:20px;font-size:14px;line-height:1.6;color:#333333;">`;
-    for (const ing of r.ingredients) html += `<li>${escapeHtml(ing)}</li>`;
-    html += `</ul>`;
+    html += `<h4 style="margin:24px 0 4px;font-size:18px;line-height:24px;font-weight:600;">Ingredience</h4>`;
+    if (r.ingredients.length > 0) html += ingredientTable(r.ingredients);
   }
   if (pantry.length > 0) {
-    html += `<p style="margin:0 0 12px;font-size:13px;color:#888888;">Ze spíže (do košíku se nepřidává): ${escapeHtml(pantry.join(', '))}</p>`;
+    html += `<p class="m" style="margin:24px 0 0;color:${LIGHT.muted};">Ze spíže (do košíku se nepřidává): ${escapeHtml(pantry.join(', '))}</p>`;
   }
-  html += `<p style="margin:12px 0 0;">`;
-  if (d.cartUrl !== '') html += button(d.cartUrl, '🛒 Do košíku Rohlík', { bg: '#16a34a', color: '#ffffff' });
-  html += button(d.rerollUrl, '🔄 Jiný recept', { bg: '#ffffff', color: '#1a1a1a', border: '#e0e0e0' });
-  html += `</p>`;
-  return html;
+  const buttons: string[] = [];
+  if (d.cartUrl !== '') buttons.push(button(d.cartUrl, 'Do košíku Rohlík', 'primary'));
+  buttons.push(button(d.rerollUrl, 'Jiný recept', 'secondary'));
+  html += buttonRow(buttons, 24);
+
+  return (
+    row('p band t', `padding:12px 16px;background:${LIGHT.band};color:${LIGHT.text};`, `<h2 style="margin:0;font-size:18px;line-height:24px;font-weight:600;">${escapeHtml(bandLabel(d))}</h2>`) +
+    row('p t', `padding:16px 16px 32px;color:${LIGHT.text};`, html)
+  );
 }
 
 function heading(input: WeeklyEmailInput): string {
@@ -124,46 +174,81 @@ function renderSubject(input: WeeklyEmailInput): string {
   return `${prefix}Jídelníček: ${items}`;
 }
 
-function renderHtml(input: WeeklyEmailInput): string {
-  let card = '';
-  card += `<p style="margin:0 0 4px;font-size:12px;color:#888888;text-transform:uppercase;letter-spacing:0.08em;">${heading(input)}</p>`;
-  card += `<h1 style="margin:0 0 16px;font-size:26px;line-height:1.25;">${escapeHtml(input.weekLabel)}</h1>`;
+const RESPONSIVE_CSS =
+  '@media (max-width:599px){.bt,.bt tbody,.bt tr,.b,.sp{display:block!important;width:100%!important;box-sizing:border-box!important}.sp{height:12px!important}}' +
+  '@media (min-width:600px){.p{padding-left:32px!important;padding-right:32px!important}.top{padding-top:32px!important}.b a{padding-left:31px!important;padding-right:31px!important}}';
+
+const MSO_CSS =
+  'td,a,h1,h2,h3,h4,p{font-family:Arial,sans-serif!important}td{font-size:16px;line-height:24px}td.p{padding-left:32px!important;padding-right:32px!important}';
+
+/** Outlook marks an element whose text color it changed with data-ogsc and one whose background it changed with data-ogsb. */
+function colorRules(p: Palette): { outlook: '[data-ogsc]' | '[data-ogsb]'; css: string }[] {
+  return [
+    { outlook: '[data-ogsb]', css: `.bg{background-color:${p.bg}!important}` },
+    { outlook: '[data-ogsb]', css: `.band{background-color:${p.band}!important}` },
+    { outlook: '[data-ogsc]', css: `.t{color:${p.text}!important}` },
+    { outlook: '[data-ogsc]', css: `.m{color:${p.muted}!important}` },
+    { outlook: '[data-ogsc]', css: `.n{color:${p.novinka}!important}` },
+    { outlook: '[data-ogsb]', css: `.l{border-color:${p.line}!important}` },
+    { outlook: '[data-ogsb]', css: `.b1{background-color:${p.actionBg}!important;border-color:${p.actionBg}!important}` },
+    { outlook: '[data-ogsc]', css: `.b1t{color:${p.actionText}!important}` },
+    { outlook: '[data-ogsb]', css: `.b2{background-color:${p.bg}!important;border-color:${p.control}!important}` },
+  ];
+}
+
+/** Separate style elements, because Gmail drops a whole one when it does not understand something in it. */
+function styleElements(): string {
+  const dark = colorRules(DARK);
+  return (
+    `<style>${RESPONSIVE_CSS}</style>` +
+    `<style>:root{color-scheme:light dark}@media (prefers-color-scheme:dark){${dark.map((r) => r.css).join('')}}</style>` +
+    `<style>${dark.map((r) => `${r.outlook} ${r.css}`).join('')}</style>` +
+    `<!--[if mso]><style>${MSO_CSS}</style><![endif]-->`
+  );
+}
+
+function renderHeaderHtml(input: WeeklyEmailInput): string {
+  let html = '';
+  html += `<p class="m" style="margin:0 0 4px;color:${LIGHT.muted};">${heading(input)}</p>`;
+  html += `<h1 style="margin:0;font-size:28px;line-height:34px;font-weight:700;">${escapeHtml(nbsp(input.weekLabel))}</h1>`;
   if (input.isUpdate) {
-    card += `<p style="margin:0 0 16px;background:#fff4d6;color:#8a5a00;border-radius:8px;padding:10px 14px;font-size:14px;">Jedno jídlo bylo vyměněno. Ostatní zůstává.</p>`;
+    html += `<div class="band t" style="margin:16px 0 0;padding:12px 16px;border-radius:8px;background:${LIGHT.band};color:${LIGHT.text};">Jedno jídlo bylo vyměněno. Ostatní zůstává.</div>`;
   }
   if (input.cartAllUrl !== '') {
-    card += `<p style="margin:0 0 24px;">${button(input.cartAllUrl, `🛒 ${cartAllLabel(input)}`, { bg: '#1a1a1a', color: '#ffffff' })}</p>`;
+    html += buttonRow([button(input.cartAllUrl, cartAllLabel(input), 'primary')], 16);
+    const hint = cartAllHint(input);
+    if (hint !== '') html += `<p class="m" style="margin:8px 0 0;font-size:14px;line-height:20px;color:${LIGHT.muted};">${hint}</p>`;
   }
+  return row('p top t', `padding:24px 16px 32px;color:${LIGHT.text};`, html);
+}
 
-  input.days.forEach((d, i) => {
-    card += renderDayHtml(d);
-    if (i < input.days.length - 1) {
-      card += `<hr style="border:none;border-top:1px solid #eeeeee;margin:28px 0;">`;
-    }
+function renderConfirmHtml(novinky: WeeklyEmailInput['novinkyToConfirm']): string {
+  let html = '';
+  html += `<h2 style="margin:0 0 8px;font-size:18px;line-height:24px;font-weight:600;">Vařili jste novinku?</h2>`;
+  html += `<p style="margin:0 0 8px;">Pokud chutnala, změňte v Obsidianu u receptu „stav: novinka“ na „stav: overeno“:</p>`;
+  novinky.forEach((n, i) => {
+    html += `<p style="margin:${i < novinky.length - 1 ? '0 0 8px' : '0'};"><a href="${escapeHtml(n.recipeUrl)}" class="t" style="color:${LIGHT.text};text-decoration:underline;">${escapeHtml(n.title)}</a></p>`;
   });
+  return row('p band t', `padding:16px;background:${LIGHT.band};color:${LIGHT.text};`, html);
+}
 
-  if (input.novinkyToConfirm.length > 0) {
-    card += `<div style="margin:28px 0 0;background:#f6f6f6;border-radius:8px;padding:14px 16px;font-size:14px;color:#333333;">`;
-    card += `<p style="margin:0 0 8px;">Vařili jste novinku? Pokud chutnala, změňte v Obsidianu u receptu „stav: novinka“ na „stav: overeno“:</p>`;
-    card += `<ul style="margin:0;padding-left:20px;">`;
-    for (const n of input.novinkyToConfirm) {
-      card += `<li><a href="${escapeHtml(n.recipeUrl)}" style="color:#1a1a1a;">${escapeHtml(n.title)}</a></li>`;
-    }
-    card += `</ul></div>`;
-  }
-
-  card += `<p style="margin:28px 0 0;font-size:12px;color:#999999;">${escapeHtml(footer(input))}</p>`;
+function renderHtml(input: WeeklyEmailInput): string {
+  let rows = renderHeaderHtml(input);
+  for (const d of input.days) rows += renderDayHtml(d);
+  if (input.novinkyToConfirm.length > 0) rows += renderConfirmHtml(input.novinkyToConfirm);
+  rows += row('p m', `padding:32px 16px;color:${LIGHT.muted};`, `<p style="margin:0;font-size:14px;line-height:20px;">${escapeHtml(footer(input))}</p>`);
 
   return (
     `<!doctype html>` +
     `<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
-    `<title>${escapeHtml(renderSubject(input))}</title></head>` +
-    `<body style="margin:0;padding:0;background:#f6f6f6;font-family:${FONT};color:#1a1a1a;">` +
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f6f6f6;">` +
-    `<tr><td align="center" style="padding:24px 12px;">` +
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;border-radius:12px;">` +
-    `<tr><td style="padding:32px;font-family:${FONT};">${card}</td></tr>` +
-    `</table></td></tr></table></body></html>`
+    `<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">` +
+    `<title>${escapeHtml(renderSubject(input))}</title>${styleElements()}</head>` +
+    `<body class="bg" style="margin:0;padding:0;background:${LIGHT.bg};font-family:${FONT};-webkit-text-size-adjust:100%;">` +
+    // Classic Outlook ignores max-width, so it gets a table with a fixed width.
+    `<!--[if mso]><table role="presentation" width="640" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->` +
+    `<table class="bg" ${LAYOUT_TABLE} width="100%" align="center" style="max-width:640px;margin:0 auto;background:${LIGHT.bg};">${rows}</table>` +
+    `<!--[if mso]></td></tr></table><![endif]-->` +
+    `</body></html>`
   );
 }
 
@@ -174,13 +259,15 @@ function renderText(input: WeeklyEmailInput): string {
   if (input.cartAllUrl !== '') {
     lines.push('');
     lines.push(`${cartAllLabel(input)}: ${input.cartAllUrl}`);
+    const hint = cartAllHint(input);
+    if (hint !== '') lines.push(hint);
   }
   for (const d of input.days) {
     const r = d.recipe;
     lines.push('');
     lines.push(`${d.dayLabel.toUpperCase()} · ${dateLine(d)}`);
     lines.push(r.title);
-    lines.push(r.stav === 'novinka' ? '✨ Novinka' : '✓ Ověřeno');
+    lines.push(r.stav === 'novinka' ? 'Novinka' : 'Ověřeno');
     const meta = metaParts(r);
     if (meta.length > 0) lines.push(meta.join(' · '));
     lines.push(`Recept: ${d.recipeUrl}`);

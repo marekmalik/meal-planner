@@ -319,9 +319,10 @@ async function githubCallback(req: Request, deps: OAuthDeps): Promise<Response> 
         `<form method="post" action="/oauth/consent">` +
         `<input type="hidden" name="state" value="${escapeHtml(state)}">` +
         `<input type="hidden" name="consent" value="${escapeHtml(consent)}">` +
-        `<button type="submit" name="decision" value="allow">Povolit</button> ` +
-        `<button type="submit" name="decision" value="deny">Zamítnout</button>` +
-        `</form>`,
+        `<div class="actions">` +
+        `<button type="submit" class="btn" name="decision" value="allow">Povolit</button>` +
+        `<button type="submit" class="btn secondary" name="decision" value="deny">Zamítnout</button>` +
+        `</div></form>`,
     }),
   );
 }

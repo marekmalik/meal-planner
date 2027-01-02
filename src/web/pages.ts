@@ -1,4 +1,5 @@
 import { joinCs } from '../core/week.js';
+import { DARK, FONT, LIGHT, type Palette } from '../design/tokens.js';
 import { escapeHtml } from '../email/template.js';
 import type { ActionKind, CartLine, CartResult } from '../types.js';
 
@@ -14,33 +15,49 @@ export function securityHeaders(): Headers {
   });
 }
 
+function cssVars(p: Palette): string {
+  return (
+    `--bg:${p.bg};--band:${p.band};--text:${p.text};--muted:${p.muted};` +
+    `--action-bg:${p.actionBg};--action-text:${p.actionText};--control:${p.control};--line:${p.line}`
+  );
+}
+
 const CSS = `
+:root{color-scheme:light dark;--x:16px;${cssVars(LIGHT)}}
+@media (prefers-color-scheme:dark){:root{${cssVars(DARK)}}}
 *{box-sizing:border-box}
-body{margin:0;padding:16px;background:#f6f6f6;color:#1a1a1a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5}
-main{max-width:560px;margin:0 auto;background:#fff;border-radius:12px;padding:24px}
-h1{font-size:22px;line-height:1.3;margin:0 0 16px}
-h2{font-size:16px;margin:20px 0 8px}
-p{margin:0 0 12px}
-ul{margin:0 0 12px;padding-left:20px}
-li{margin:0 0 4px}
-form{margin:0}
-.btn{display:block;width:100%;text-align:center;border-radius:50px;padding:14px 20px;font-size:16px;font-weight:600;text-decoration:none;border:1px solid #1a1a1a;background:#1a1a1a;color:#fff;cursor:pointer;margin:8px 0;font-family:inherit}
-.btn.secondary{background:#fff;color:#1a1a1a;border-color:#e0e0e0}
-.tag{display:inline-block;border-radius:50px;padding:1px 8px;font-size:11px;font-weight:700;text-transform:uppercase;margin-left:6px;background:#e6f4ea;color:#1e6e3d}
-.muted{color:#777;font-size:14px}
-ul.pantry{list-style:none;padding:0}
-ul.pantry li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #f0f0f0;margin:0}
-.btn.small{display:inline-block;width:auto;padding:6px 16px;font-size:14px;margin:0}
-ol{margin:0 0 12px;padding-left:20px}
+body{margin:0;background:var(--bg);color:var(--text);font-family:${FONT};font-size:16px;line-height:24px;-webkit-text-size-adjust:100%;overflow-wrap:break-word}
+main{max-width:640px;margin:0 auto;padding:24px var(--x) 32px}
+h1{font-size:28px;line-height:34px;font-weight:700;margin:0 0 16px}
+h2{font-size:18px;line-height:24px;font-weight:600;margin:24px calc(-1*var(--x)) 8px;padding:12px var(--x);background:var(--band)}
+p{margin:0 0 16px}
+ol{margin:0 0 16px;padding-left:24px}
 ol li{margin:0 0 8px}
-label{display:block;font-weight:600;margin:16px 0 4px}
-textarea{width:100%;min-height:96px;border:1px solid #e0e0e0;border-radius:8px;padding:10px;font:14px ui-monospace,Menlo,monospace}
+form{margin:0}
+.rows{list-style:none;margin:0;padding:0}
+.rows li{padding:8px 0;border-bottom:1px solid var(--line)}
+.rows li:last-child{border-bottom:0}
+.detail{display:block;color:var(--muted)}
+.muted{color:var(--muted)}
+.pantry li{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:59px}
+.pantry li>span{min-width:0}
+.added{font-weight:600}
+.actions{display:flex;flex-direction:column;gap:12px;margin:24px 0 0}
+.btn{display:block;width:100%;min-height:48px;padding:11px 16px;border:1px solid var(--action-bg);border-radius:8px;background:var(--action-bg);color:var(--action-text);font-family:inherit;font-size:16px;line-height:24px;font-weight:600;text-align:center;text-decoration:none;cursor:pointer}
+.btn.secondary{background:transparent;color:var(--text);border-color:var(--control)}
+.btn.small{width:auto;min-height:0;padding:8px 16px}
+a:focus-visible,button:focus-visible,textarea:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+label{display:block;font-weight:600;margin:24px 0 8px}
+textarea{display:block;width:100%;min-height:96px;padding:12px;border:1px solid var(--control);border-radius:8px;background:transparent;color:var(--text);font-family:inherit;font-size:16px;line-height:24px}
+textarea::placeholder{color:var(--muted);opacity:1}
+@media (min-width:600px){:root{--x:32px}main{padding-top:32px}.actions{flex-direction:row;flex-wrap:wrap}.actions .btn{width:auto;padding-left:32px;padding-right:32px}}
 `;
 
 export function page(opts: { title: string; bodyHtml: string; status?: number }): Response {
   const html =
     `<!doctype html><html lang="cs"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width, initial-scale=1">` +
+    `<meta name="color-scheme" content="light dark">` +
     `<meta name="robots" content="noindex, nofollow">` +
     `<title>${escapeHtml(opts.title)}</title><style>${CSS}</style></head>` +
     `<body><main><h1>${escapeHtml(opts.title)}</h1>${opts.bodyHtml}</main></body></html>`;
@@ -68,29 +85,54 @@ export function confirmPage(opts: {
     const text = `Přidám do košíku Rohlík suroviny na ${opts.targetLabel}: ${joinCs(opts.recipeTitles)}.`;
     return page({
       title: 'Přidat suroviny do košíku?',
-      bodyHtml: `<p>${escapeHtml(text)}</p>${postButton(opts.actionPath, 'Přidat do košíku')}`,
+      bodyHtml: `<p>${escapeHtml(text)}</p>${actions(postButton(opts.actionPath, 'Přidat do košíku'))}`,
     });
   }
   const title = opts.recipeTitles[0] ?? '';
   const text = `Místo „${title}“ vyberu na ${opts.targetLabel} jiný recept a pošlu nový e-mail.`;
   return page({
     title: 'Vybrat jiný recept?',
-    bodyHtml: `<p>${escapeHtml(text)}</p>${postButton(opts.actionPath, 'Vybrat jiný recept')}`,
+    bodyHtml: `<p>${escapeHtml(text)}</p>${actions(postButton(opts.actionPath, 'Vybrat jiný recept'))}`,
   });
 }
 
-function addedLine(l: CartLine): string {
-  const name = l.product?.productName ?? l.item.dotaz;
-  const amount = l.product?.textualAmount ? ` ${l.product.textualAmount}` : '';
-  let html = escapeHtml(`${name} – ${l.quantity}×${amount}`);
-  if (l.fromHistory) html += `<span class="tag">⭐ už jsme kupovali</span>`;
-  if (l.isBio) html += `<span class="tag">BIO</span>`;
-  return html;
+/** Buttons of a page: stacked on a phone, side by side from 600px. */
+function actions(...items: string[]): string {
+  return items.length === 0 ? '' : `<div class="actions">${items.join('')}</div>`;
+}
+
+/** The role is there because Safari drops list semantics from a list without bullets. */
+function rows(items: string[]): string {
+  return `<ul class="rows" role="list">${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
 }
 
 function section(heading: string, items: string[]): string {
   if (items.length === 0) return '';
-  return `<h2>${escapeHtml(heading)} (${items.length})</h2><ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
+  return `<h2>${escapeHtml(heading)} (${items.length})</h2>${rows(items)}`;
+}
+
+/** Shopping line for people: `gochujang | 1 ks` becomes `gochujang, 1 ks`. */
+function rawLabel(raw: string): string {
+  return raw
+    .split('|')
+    .map((part) => part.trim())
+    .filter((part) => part !== '' && part !== 'spiz')
+    .join(', ');
+}
+
+function addedLine(l: CartLine): string {
+  const name = l.product?.productName ?? l.item.dotaz;
+  const amount = l.product?.textualAmount;
+  const parts = [amount ? `${l.quantity}× ${amount}` : `${l.quantity}×`];
+  if (l.fromHistory) parts.push('už jsme kupovali');
+  if (l.isBio) parts.push('BIO');
+  return `${escapeHtml(name)}<span class="detail">${escapeHtml(parts.join(', '))}</span>`;
+}
+
+function failedLine(l: CartLine): string {
+  const what = l.status === 'search_failed' ? 'Nepodařilo se vyhledat' : 'Nepodařilo se přidat';
+  const note = l.note ? ` (${l.note})` : '';
+  return `${escapeHtml(rawLabel(l.item.raw))}<span class="detail">${escapeHtml(`${what}${note}.`)}</span>`;
 }
 
 /** Pantry lookup for the "add one pantry item" buttons; null hides them. */
@@ -103,17 +145,23 @@ function pantrySection(heading: string, items: string[], buttons: PantryButtons 
   if (items.length === 0) return '';
   if (!buttons) return section(heading, items.map((d) => escapeHtml(d)));
   const added = new Set(buttons.added.map((d) => d.toLowerCase()));
-  const rows = items.map((d) => {
+  const lines = items.map((d) => {
     const right = added.has(d.toLowerCase())
-      ? `<span class="tag">✓ přidáno</span>`
-      : `<form method="post" action="${escapeHtml(buttons.path(d))}"><button type="submit" class="btn small secondary">Přidat</button></form>`;
+      ? `<span class="added">Přidáno</span>`
+      : `<form method="post" action="${escapeHtml(buttons.path(d))}">` +
+        `<button type="submit" class="btn small secondary" aria-label="${escapeHtml(`Přidat ${d}`)}">Přidat</button></form>`;
     return `<li><span>${escapeHtml(d)}</span>${right}</li>`;
   });
   return (
     `<h2>${escapeHtml(heading)} (${items.length})</h2>` +
     `<p class="muted">Kdyby něco došlo, přidejte to do košíku po jednom.</p>` +
-    `<ul class="pantry">${rows.join('')}</ul>`
+    `<ul class="rows pantry" role="list">${lines.join('')}</ul>`
   );
+}
+
+function cartActions(cartUrl: string, againPath: string | null): string {
+  const again = againPath ? [postButton(againPath, 'Přidat znovu', true)] : [];
+  return actions(linkButton(cartUrl, 'Otevřít košík'), ...again);
 }
 
 export function cartResultPage(
@@ -127,14 +175,10 @@ export function cartResultPage(
 
   let body = '';
   body += section('Přidáno', added.map(addedLine));
-  body += section('Nenalezeno', notFound.map((l) => escapeHtml(l.item.raw)));
+  body += section('Nenalezeno', notFound.map((l) => escapeHtml(rawLabel(l.item.raw))));
   body += pantrySection('Ze spíže', [...new Set(pantry.map((l) => l.item.dotaz))], opts.pantry ?? null);
-  body += section(
-    'Chyba',
-    failed.map((l) => escapeHtml(l.note ? `${l.item.raw} – ${l.note}` : l.item.raw)),
-  );
-  body += linkButton(opts.cartUrl, 'Otevřít košík');
-  if (opts.againPath) body += postButton(opts.againPath, 'Přidat znovu', true);
+  body += section('Chyba', failed.map(failedLine));
+  body += cartActions(opts.cartUrl, opts.againPath);
 
   return page({
     title: result.added === 0 ? 'Něco se nepovedlo' : 'Hotovo, suroviny jsou v košíku',
@@ -151,9 +195,9 @@ export function alreadyUsedPage(opts: {
 }): Response {
   if (opts.kind === 'cart') {
     const text = 'Tyhle suroviny už jsou v košíku.';
-    let body = linkButton(opts.cartUrl, 'Otevřít košík');
-    if (opts.againPath) body += postButton(opts.againPath, 'Přidat znovu', true);
-    body += pantrySection('Ze spíže', opts.pantryItems ?? [], opts.pantry ?? null);
+    const body =
+      cartActions(opts.cartUrl, opts.againPath) +
+      pantrySection('Ze spíže', opts.pantryItems ?? [], opts.pantry ?? null);
     return page({ title: text, bodyHtml: body });
   }
   return page({
@@ -173,14 +217,14 @@ export function pantryResultPage(opts: {
   let body = '';
   if (line.status === 'added') {
     title = 'Přidáno do košíku';
-    body += `<ul><li>${addedLine(line)}</li></ul>`;
+    body += rows([addedLine(line)]);
   } else if (line.status === 'not_found') {
     title = `„${line.item.dotaz}“ jsem na Rohlíku nenašel`;
   } else {
     title = 'Přidání se nepovedlo';
     if (line.note) body += `<p class="muted">${escapeHtml(line.note)}</p>`;
   }
-  body += linkButton(opts.cartUrl, 'Otevřít košík');
+  body += actions(linkButton(opts.cartUrl, 'Otevřít košík'));
   body += pantrySection('Ze spíže', opts.pantryItems, opts.pantry);
   return page({ title, bodyHtml: body });
 }
@@ -194,7 +238,7 @@ export function rerollResultPage(opts: {
   const text = `Na ${opts.dayLabel} je nově „${opts.newTitle}“ (místo „${opts.oldTitle}“). Poslal jsem aktualizovaný e-mail.`;
   return page({
     title: 'Hotovo',
-    bodyHtml: `<p>${escapeHtml(text)}</p>${linkButton(opts.recipeUrl, 'Zobrazit recept', true)}`,
+    bodyHtml: `<p>${escapeHtml(text)}</p>${actions(linkButton(opts.recipeUrl, 'Zobrazit recept', true))}`,
   });
 }
 
@@ -204,23 +248,26 @@ export function errorPage(status: number, message: string): Response {
 
 /** Reconnect Rohlík from any device: sign in in a new tab, then paste the unreachable callback address back. */
 export function rohlikConnectPage(opts: { startPath: string; formPath: string; token: string; error?: string }): Response {
-  const err = opts.error ? `<p><strong>${escapeHtml(opts.error)}</strong></p>` : '';
+  const err = opts.error ? `<p role="alert"><strong>${escapeHtml(opts.error)}</strong></p>` : '';
   return page({
     title: 'Připojit Rohlík',
     status: opts.error ? 400 : 200,
     bodyHtml:
       err +
       `<ol>` +
-      `<li>Klepni na tlačítko a přihlas se k Rohlíku. Otevře se v nové kartě.</li>` +
+      `<li>Klepněte na tlačítko a přihlaste se k Rohlíku. Otevře se v nové kartě.</li>` +
       `<li>Po přihlášení prohlížeč ukáže chybu, že stránku <em>localhost</em> nejde otevřít. To je v pořádku.</li>` +
-      `<li>Zkopíruj celou adresu z adresního řádku té karty, vrať se sem a vlož ji níže. Máš na to pár minut.</li>` +
+      `<li>Zkopírujte celou adresu z adresního řádku té karty, vraťte se sem a vložte ji níže. Máte na to pár minut.</li>` +
       `</ol>` +
-      `<a class="btn" href="${escapeHtml(opts.startPath)}" target="_blank" rel="noopener noreferrer">Přihlásit se k Rohlíku</a>` +
+      actions(
+        `<a class="btn" href="${escapeHtml(opts.startPath)}" target="_blank" rel="noopener noreferrer">Přihlásit se k Rohlíku</a>`,
+      ) +
       `<form method="post" action="${escapeHtml(opts.formPath)}">` +
       `<input type="hidden" name="t" value="${escapeHtml(opts.token)}">` +
       `<label for="url">Adresa z adresního řádku</label>` +
       `<textarea id="url" name="url" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://localhost:53682/callback?code=…"></textarea>` +
-      `<button type="submit" class="btn">Dokončit připojení</button></form>`,
+      actions(`<button type="submit" class="btn secondary">Dokončit připojení</button>`) +
+      `</form>`,
   });
 }
 
@@ -228,6 +275,6 @@ export function rohlikConnectedPage(opts: { email: string | null }): Response {
   const who = opts.email ? ` jako ${escapeHtml(opts.email)}` : '';
   return page({
     title: 'Rohlík je připojený',
-    bodyHtml: `<p>Přihlášení${who} je uložené. Okno můžeš zavřít.</p>`,
+    bodyHtml: `<p>Přihlášení${who} je uložené. Okno můžete zavřít.</p>`,
   });
 }

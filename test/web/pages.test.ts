@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { DARK, LIGHT } from '../../src/design/tokens.js';
 import {
   alreadyUsedPage,
   cartResultPage,
   confirmPage,
   errorPage,
   rerollResultPage,
+  rohlikConnectPage,
   securityHeaders,
 } from '../../src/web/pages.js';
 import type { CartLine, CartResult, NakupItem } from '../../src/types.js';
@@ -89,11 +91,12 @@ describe('cartResultPage', () => {
     const html = await cartResultPage(result, { cartUrl: 'https://www.rohlik.cz/', againPath: '/api/a/tok' }).text();
     expect(html).toContain('Hotovo, suroviny jsou v košíku');
     expect(html).toContain('Přidáno (1)');
-    expect(html).toContain('Kuřecí řízky – 2× 500 g');
-    expect(html).toContain('⭐ už jsme kupovali');
+    expect(html).toContain('Kuřecí řízky');
+    expect(html).toContain('2× 500 g, už jsme kupovali, BIO');
+    expect(html).toContain('už jsme kupovali');
     expect(html).toContain('BIO');
     expect(html).toContain('Nenalezeno (1)');
-    expect(html).toContain('gochujang | 1 ks');
+    expect(html).toContain('gochujang, 1 ks');
     expect(html).toContain('Ze spíže (1)');
     expect(html).toContain('Chyba (1)');
     expect(html).toContain('Otevřít košík');
@@ -108,6 +111,41 @@ describe('cartResultPage', () => {
     }).text();
     expect(html).toContain('Něco se nepovedlo');
     expect(html).not.toContain('Přidat znovu');
+  });
+
+  it('has both color schemes and no emoji', async () => {
+    const html = await cartResultPage(result, { cartUrl: 'https://www.rohlik.cz/', againPath: '/api/a/tok' }).text();
+    expect(html).toContain('prefers-color-scheme:dark');
+    expect(html).toContain('name="color-scheme"');
+    for (const palette of [LIGHT, DARK]) {
+      for (const [role, color] of Object.entries(palette)) {
+        if (role !== 'novinka') expect(html, role).toContain(color);
+      }
+    }
+    expect(html).not.toMatch(/\p{Extended_Pictographic}|✓/u);
+  });
+
+  it('says what failed, with the note when there is one', async () => {
+    const lines = [line('add_failed', 'kimchi | 240 g', { note: 'timeout' }), line('search_failed', 'tofu | 1 ks')];
+    const html = await cartResultPage({ lines, added: 0, notFound: 0, pantry: 0, failed: 2 }, {
+      cartUrl: 'https://www.rohlik.cz/',
+      againPath: null,
+    }).text();
+    expect(html).toContain('kimchi, 240 g');
+    expect(html).toContain('Nepodařilo se přidat (timeout).');
+    expect(html).toContain('Nepodařilo se vyhledat.');
+  });
+
+  it('names the ingredient on each pantry button and marks added items', async () => {
+    const lines = [line('skipped_pantry', 'sůl | | spiz'), line('skipped_pantry', 'kmín | | spiz')];
+    const html = await cartResultPage({ lines, added: 0, notFound: 0, pantry: 2, failed: 0 }, {
+      cartUrl: 'https://www.rohlik.cz/',
+      againPath: null,
+      pantry: { path: (dotaz) => `/a/tok?pantry=${encodeURIComponent(dotaz)}`, added: ['sůl'] },
+    }).text();
+    expect(html.split('Přidáno')).toHaveLength(2);
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Přidat kmín"');
   });
 });
 
@@ -125,5 +163,13 @@ describe('other pages', () => {
     const err = errorPage(410, 'Odkaz vypršel');
     expect(err.status).toBe(410);
     expect(await err.text()).toContain('Odkaz vypršel');
+  });
+
+  it('shows the Rohlík connection page again with an announced error', async () => {
+    const res = rohlikConnectPage({ startPath: '/rohlik/start?t=x', formPath: '/rohlik/connect', token: 'x', error: 'Chyba' });
+    expect(res.status).toBe(400);
+    const html = await res.text();
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('Klepněte na tlačítko');
   });
 });

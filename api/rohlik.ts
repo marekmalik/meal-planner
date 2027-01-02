@@ -15,15 +15,15 @@ const ACTOR: Actor = { kind: 'link', id: 'rohlik-connect' };
 const MAX_FORM_BYTES = 16 * 1024;
 
 const MESSAGES: Record<WebLoginErrorCode, string> = {
-  invalid_url: 'Tohle není adresa, na kterou tě Rohlík poslal. Vlož celou adresu začínající http://localhost:53682/callback.',
-  rohlik_denied: 'Rohlík přihlášení odmítl. Zkus to znovu.',
-  no_pending: 'Žádné přihlášení nečeká na dokončení. Klepni znovu na „Přihlásit se k Rohlíku“.',
-  expired: 'Přihlášení vypršelo. Klepni znovu na „Přihlásit se k Rohlíku“.',
-  state_mismatch: 'Adresa patří k jinému pokusu o přihlášení. Použij tu z posledního přihlášení.',
-  exchange_failed: 'Rohlík kód nepřijal (možná vypršel). Klepni znovu na „Přihlásit se k Rohlíku“.',
-  identity_mismatch: 'Přihlásil ses k jinému účtu Rohlíku, než který je připojený. Nic se nezměnilo.',
-  first_login: 'První připojení udělej přes Claude (napiš „připoj Rohlík“) nebo z notebooku. Odkaz z e-mailu jen obnovuje už připojený účet.',
-  race: 'Něco se zrovna měnilo souběžně. Zkus to prosím znovu.',
+  invalid_url: 'Tohle není adresa, na kterou vás Rohlík poslal. Vložte celou adresu začínající http://localhost:53682/callback.',
+  rohlik_denied: 'Rohlík přihlášení odmítl. Zkuste to znovu.',
+  no_pending: 'Žádné přihlášení nečeká na dokončení. Klepněte znovu na „Přihlásit se k Rohlíku“.',
+  expired: 'Přihlášení vypršelo. Klepněte znovu na „Přihlásit se k Rohlíku“.',
+  state_mismatch: 'Adresa patří k jinému pokusu o přihlášení. Použijte tu z posledního přihlášení.',
+  exchange_failed: 'Rohlík kód nepřijal (možná vypršel). Klepněte znovu na „Přihlásit se k Rohlíku“.',
+  identity_mismatch: 'Přihlásili jste se k jinému účtu Rohlíku, než který je připojený. Nic se nezměnilo.',
+  first_login: 'První připojení udělejte přes Claude (napište „připoj Rohlík“) nebo z notebooku. Odkaz z e-mailu jen obnovuje už připojený účet.',
+  race: 'Něco se zrovna měnilo souběžně. Zkuste to prosím znovu.',
 };
 
 function webLoginCode(err: unknown): WebLoginErrorCode | null {
@@ -55,7 +55,7 @@ async function handle(req: Request): Promise<Response> {
     formPath: '/rohlik/connect',
     token: t,
   });
-  const expiredLink = () => errorPage(403, 'Odkaz je neplatný nebo už vypršel. Nový přijde v dalším upozornění, nebo napiš Claudovi „připoj Rohlík“.');
+  const expiredLink = () => errorPage(403, 'Odkaz je neplatný nebo už vypršel. Nový přijde v dalším upozornění, nebo napište Claudovi „připoj Rohlík“.');
 
   if (op === 'connect' && req.method === 'GET') {
     const t = url.searchParams.get('t');
@@ -73,7 +73,7 @@ async function handle(req: Request): Promise<Response> {
       return new Response(null, { status: 302, headers });
     } catch (err) {
       console.error('rohlik: start failed:', err instanceof Error ? err.message : err);
-      return errorPage(502, 'Rohlík teď neodpovídá. Zkus to prosím za chvíli znovu.');
+      return errorPage(502, 'Rohlík teď neodpovídá. Zkuste to prosím za chvíli znovu.');
     }
   }
 
